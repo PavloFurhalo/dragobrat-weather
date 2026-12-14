@@ -251,6 +251,9 @@ def build_alerts(analysis: dict, state: dict, cfg: dict, now: datetime) -> list[
             new = ", ".join(f"{x['when']} {x['cm']} см" for x in nxt["new_snow"])
             lines += [f"<b>{esc(nxt['title'])} ({esc(nxt['day'])}):</b>",
                       f"❄️ {esc(nxt['powder_label'])}: <b>{esc(nxt['powder_text'])} см</b>",
+                      *([("🎿 На трасі зранку (після ратрака): " + " · ".join(
+                          f"{esc(r['name'].lower())} {esc(r['piste'])}" for r in nxt["slope"]) + " см")]
+                        if nxt.get("slope") else []),
                       ("🌨 Нового снігу не буде" if nxt.get("no_new_snow") else f"🌨 Нападе: {esc(new)}"),
                       f"{nxt['sun'][0]} {esc(nxt['sun'][1])}",
                       f"🌡 {esc(nxt['temp'])}",

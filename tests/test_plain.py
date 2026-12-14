@@ -4,7 +4,7 @@ from pathlib import Path
 
 from src import official as off
 from src.analyze import analyze
-from src.plain import cm_text, powder_at
+from src.plain import cm_text
 from src.site import build_site
 
 from .conftest import TODAY, dt, make_hourly, make_raw, setv
@@ -35,36 +35,31 @@ def test_official_cache_used_only_when_fresh():
     assert off.merge_with_cache(fresh, cached, TODAY) is fresh
 
 
-def test_powder_counts_snow_since_last_thaw(cfg):
-    h = make_hourly()
-    setv(h, "snowfall", dt(TODAY - timedelta(days=2), 0), dt(TODAY - timedelta(days=2), 10), 1.0)
-    assert powder_at(h, dt(TODAY, 9), cfg)["cm"] == 10       # 10 см за ніч, відлиги не було
-    # відлига вчора — старий сніг уже не пухляк
-    setv(h, "temperature_2m", dt(TODAY - timedelta(days=1), 12), dt(TODAY - timedelta(days=1), 14), 3.0)
-    setv(h, "snowfall", dt(TODAY, 2), dt(TODAY, 5), 1.0)
-    p = powder_at(h, dt(TODAY, 9), cfg)
-    assert p["cm"] == 3 and p["spoiled_at"] is not None
-
-
 def test_cm_text():
     assert cm_text(0.2) == "0" and cm_text(1.0) == "~1" and cm_text(12.4) == "12"
 
 
 def test_plain_block_on_site(cfg, tmp_path):
-    raw = make_raw(mutate=lambda m, h: setv(h, "snowfall", dt(TODAY, 20), dt(TODAY + timedelta(days=1), 6), 1.0))
+    # 23:00–06:00 по 1 мм/год при −8° (після ратрака о 22:00): 7 мм × SLR 14 / 10 ≈ 9.8 см
+    raw = make_raw(mutate=lambda m, h: setv(h, "precipitation", dt(TODAY, 23), dt(TODAY + timedelta(days=1), 6), 1.0))
     a = analyze(raw, None, cfg, NOW, parsed())
     pl = a["plain"]
     assert [c["title"] for c in pl["cards"]] == ["Сьогодні", "Завтра", "Післязавтра"]
     tom = pl["cards"][1]
-    assert tom["new_snow"][0]["cm"] == "10" and not tom["no_new_snow"]   # 20:00–06:00 по 1 см/год
-    assert tom["powder_text"] == "10"
+    assert tom["new_snow"][0]["cm"] == "10" and not tom["no_new_snow"]
+    assert 8 <= tom["powder_cm"] <= 10 and 8 <= tom["piste_cm"] <= 10   # трохи осів до 9:00
+    assert [r["name"] for r in tom["slope"]] == ["Верх", "Середина", "Низ"]
+    top, low = tom["slope"][0], tom["slope"][2]
+    assert float(top["off"]) > float(low["off"])                  # нагорі холодніше — сніг пухкіший
     assert pl["cards"][0]["avalanche"]["official"] and pl["cards"][0]["avalanche"]["level"] == 3
-    assert pl["headline"].startswith("Сьогодні:")
+    assert pl["headline"].startswith("Сьогодні:") and "пухляку" in pl["headline"]
+    assert pl["headline_sub"].startswith("🎿 На трасі")
     assert len(pl["week"]) == 10
     a["generated_at_utc"] = "2026-12-14T08:00Z"
     build_site(a, cfg, tmp_path, "https://u.github.io/r/")
     html = (tmp_path / "index.html").read_text(encoding="utf-8")
     assert "Простими словами" in html and "96 см" in html and "Тиждень коротко" in html
+    assert "Траса зверху вниз" in html and "на трасі" in html
     assert "None" not in html
 
 

@@ -30,6 +30,8 @@ def test_evening_does_not_recommend_today(cfg):
 def test_showers_count_as_rain(cfg):
     def mut(m, h):   # злива: precipitation є, rain = 0, снігу немає
         setv(h, "precipitation", dt(TODAY, 10), dt(TODAY, 13), 1.0, elevs=("mid",))
+        setv(h, "temperature_2m", dt(TODAY, 10), dt(TODAY, 13), 3.0, elevs=("mid",))
+        setv(h, "relative_humidity_2m", dt(TODAY, 10), dt(TODAY, 13), 97.0, elevs=("mid",))
     cons, _, _ = build_hourly(make_raw(mutate=mut), cfg)
     m = day_metrics(cons, TODAY, cfg)
     assert m["rain_ski_mm"] == pytest.approx(3.0)
@@ -61,7 +63,7 @@ def test_model_ending_mid_day_excluded_from_spread(cfg):
     assert not any("снігу" in r for r in day["confidence"]["reasons"])
     icon = a["charts"]["daily"]["snow_by_model"]["DWD ICON"]
     idx = a["charts"]["daily"]["dates"].index(cut.isoformat())
-    assert icon[idx] is None and icon[idx - 1] == pytest.approx(12.0)
+    assert icon[idx] is None and icon[idx - 1] == pytest.approx(24.0)   # 12 «модельних» см при −8° = 24 см
 
 
 def test_wind_direction_circular_mean(cfg):

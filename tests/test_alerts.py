@@ -156,8 +156,8 @@ def test_wind_below_threshold_no_alert(cfg):
 
 def test_big_snow_with_avalanche(cfg):
     st = empty_state()
-    av = {"level": 2, "name": "значний", "reasons": ["25 см снігу за 48 год"]}
-    days = [mkday(1, snow_48h_cm=25.0, avalanche=av), mkday(2, snow_48h_cm=22.0, avalanche=av)]
+    av = {"level": 2, "name": "значний", "reasons": ["45 см снігу за 48 год"]}
+    days = [mkday(1, snow_48h_cm=45.0, avalanche=av), mkday(2, snow_48h_cm=38.0, avalanche=av)]
     out = al.build_alerts(analysis(days), st, cfg, NOW)
     assert kinds(out) == ["snow"]
     assert "значний" in out[0].text and "112" in out[0].text and "не офіційний" in out[0].text
@@ -196,7 +196,7 @@ def test_failure_alert_once_per_day():
 
 def test_priority_order(cfg):
     av = {"level": 3, "name": "високий", "reasons": ["x"]}
-    days = [mkday(0, 9.0, "top"), mkday(1, 2.0, "bad", gust_max_kmh=70.0, snow_48h_cm=30.0, avalanche=av)]
+    days = [mkday(0, 9.0, "top"), mkday(1, 2.0, "bad", gust_max_kmh=70.0, snow_48h_cm=40.0, avalanche=av)]
     out = al.build_alerts(analysis(days), empty_state(), cfg, EVENING)
     assert kinds(out) == ["snow", "wind", "top", "digest"]
 

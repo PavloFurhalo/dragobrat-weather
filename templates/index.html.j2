@@ -19,6 +19,7 @@
     {% set pl = d.get('plain') or {} %}
     {% if pl.get('headline') %}
     <h1 class="verdict">{{ pl.headline }}</h1>
+    {% if pl.get('headline_sub') %}<p class="best-line">{{ pl.headline_sub }}</p>{% endif %}
     <p class="best-line">🏆 {{ d.verdict.text }}</p>
     {% else %}
     <h1 class="verdict">{{ d.verdict.text }}</h1>
@@ -59,6 +60,20 @@
         <span class="pnum">{{ c.powder_text }}<small> см</small></span>
         <span class="plabel">❄️ {{ c.powder_label }}<br><small>{{ c.powder_note }}</small></span>
       </div>
+      {% if c.get('slope') %}
+      <div class="prof" aria-label="Траса зверху вниз">
+        <div class="prof-h">🎿 Траса зверху вниз</div>
+        {% for r in c.slope %}
+        <div class="prow p-{{ r.elev }}">
+          <span class="pe">{{ r.name }}{% if r.m %} <small>{{ r.m }} м</small>{% endif %}</span>
+          <span class="pp">на трасі <b>{{ r.piste }}</b> см</span>
+          <span class="po">поруч <b>{{ r.off }}</b> см</span>
+          {% for n in r.notes %}<span class="pn">{{ n }}</span>{% endfor %}
+        </div>
+        {% endfor %}
+        <small class="prof-hint">{{ c.slope_hint }}</small>
+      </div>
+      {% endif %}
       <ul class="slines">
         <li>🌨 {% if c.no_new_snow %}Нового снігу не буде{% else %}Нападе: {% for x in c.new_snow %}{{ x.when }} <b>{{ x.cm }} см</b>{% if x.range %} <small>(моделі {{ x.range }})</small>{% endif %}{% if not loop.last %}, {% endif %}{% endfor %}{% endif %}</li>
         <li>{{ c.sun[0] }} {{ c.sun[1] }}</li>
@@ -75,11 +90,11 @@
   <h3 class="week-h">Тиждень коротко</h3>
   <div class="scroll">
   <table class="week">
-    <thead><tr><th>День</th><th>Пухляк зранку</th><th>Нападе за добу</th><th>Сонце</th><th>Температура</th><th></th></tr></thead>
+    <thead><tr><th>День</th><th>Пухляк поруч з трасою</th><th>Свіже на трасі</th><th>Нападе за добу</th><th>Сонце</th><th>Температура</th><th></th></tr></thead>
     <tbody>
     {% for w in pl.week %}
       <tr class="{% if w.past %}wpast{% endif %}" data-date="{{ w.date }}">
-        <td>{{ w.day }}</td><td><b>{{ w.powder }} см</b></td><td>{{ w.new }} см</td>
+        <td>{{ w.day }}</td><td><b>{{ w.powder }} см</b></td><td>{{ w.get('piste', '?') }} см</td><td>{{ w.new }} см</td>
         <td>{{ w.sun_icon }} {{ w.sun }}</td><td>{{ w.temp }}</td>
         <td><span class="mini lbl-{{ w.label_key }}">{{ w.label }}</span>{% if w.bluebird %} 💎{% endif %}</td>
       </tr>
@@ -87,7 +102,7 @@
     </tbody>
   </table>
   </div>
-  <p class="note">«Пухляк» — сніг, що нападав за останні 3 доби після останньої відлиги чи дощу. Кількість снігу — середнє погодних моделей; у дужках розкид, якщо моделі не згодні.</p>
+  <p class="note">Як рахуємо: «пухляк поруч з трасою» — незайманий сніг, що нападав за останні 3 доби після останньої відлиги чи дощу, з урахуванням осідання й вітру (середина схилу, 1500 м). «Свіже на трасі» — що нападало після вечірнього ратрака (~22:00), о 9:00 ранку; до ~11:00 його розкатають. Сантиметри рахуємо самі з опадів і морозу на кожній висоті (холодний сніг пухкіший; моделі рахують «1 мм води = 0.7 см» і занижують сухий сніг удвічі). Це оцінка, а не замір: ±30–50 %. У дужках — розкид моделей, якщо вони не згодні.</p>
 </section>
 {% endif %}
 
@@ -206,7 +221,7 @@
     {% endfor %}
     </ul>
     <p class="note"><b>Це не офіційний лавинний бюлетень.</b> Індикатор рахується автоматично з прогнозу:
-      сніг за 48 год ≥ 20 см → значний, ≥ 40 см → високий; сильний вітер під час або після снігопаду (вітрові дошки)
+      снігу за 48 год ≥ ~29 мм води (у морозі це ~40 см) → значний, ≥ ~57 мм (~80 см) → високий; сильний вітер під час або після снігопаду (вітрові дошки)
       або різке потепління чи дощ на свіжий сніг → на рівень вище. Перед виходом поза трасу завжди перевіряй
       офіційні попередження нижче, бери лавинне спорядження (датчик, лопата, щуп) і не катайся сам.</p>
     <h3>Офіційні попередження</h3>

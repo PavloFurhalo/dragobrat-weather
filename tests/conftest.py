@@ -67,6 +67,14 @@ def setv(h: Hourly, var: str, start: datetime, end: datetime, value, elevs=("low
                 s[i] = v
 
 
+def rain(h: Hourly, start: datetime, end: datetime, mm: float, elevs=("mid",), temp: float = 2.0):
+    """Справжній дощ: тепло й волого (мокрий термометр > +1.5°), опади і в precipitation, і в rain."""
+    setv(h, "temperature_2m", start, end, temp, elevs=elevs)
+    setv(h, "relative_humidity_2m", start, end, 97.0, elevs=elevs)
+    setv(h, "precipitation", start, end, mm, elevs=elevs)
+    setv(h, "rain", start, end, mm, elevs=elevs)
+
+
 def dt(d: date, hour: int = 0) -> datetime:
     return datetime.combine(d, datetime.min.time()) + timedelta(hours=hour)
 

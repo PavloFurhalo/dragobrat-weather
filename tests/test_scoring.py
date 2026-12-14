@@ -2,10 +2,10 @@ from datetime import timedelta
 
 import pytest
 
-from src import scoring
+from src import scoring, slope
 from src.scoring import day_metrics, interp_curve, score_day
 
-from .conftest import TODAY, dt, make_hourly, setv
+from .conftest import TODAY, dt, make_hourly, rain, setv
 
 D = TODAY
 D1 = D - timedelta(days=1)
@@ -13,6 +13,7 @@ D2 = D - timedelta(days=2)
 
 
 def run(h, cfg, day=D):
+    slope.add_snow_cm(h, cfg)   # як у справжньому запуску: «справжні» см з морозу на кожній висоті
     m = day_metrics(h, day, cfg)
     assert m is not None
     return m, score_day(m, cfg)
@@ -20,7 +21,8 @@ def run(h, cfg, day=D):
 
 # ───────────── ПУХЛЯК: крива ─────────────
 
-@pytest.mark.parametrize("cm,expected", [(0, 0), (2.5, 2), (5, 4), (7.5, 5.5), (10, 7), (15, 8.5), (20, 10), (35, 10)])
+@pytest.mark.parametrize("cm,expected", [(0, 0), (2.5, 1.5), (5, 3), (7.5, 4), (10, 5), (15, 6.25), (20, 7.5),
+                                         (30, 9), (40, 10), (60, 10)])
 def test_powder_curve(cfg, cm, expected):
     assert interp_curve(cm, cfg["thresholds"]["powder"]["curve"]) == pytest.approx(expected)
 
@@ -29,12 +31,14 @@ def test_powder_curve(cfg, cm, expected):
 
 def test_bluebird_day(cfg):
     h = make_hourly()
-    setv(h, "snowfall", dt(D1, 20), dt(D, 6), 1.5)          # 15 см уночі
+    setv(h, "snowfall", dt(D1, 20), dt(D, 6), 1.5)          # 15 «модельних» см уночі (~21 мм води)
     m, s = run(h, cfg)
-    assert m["fresh_cm"] == pytest.approx(15)
-    assert m["snow_36h_cm"] == pytest.approx(15)
+    # 21.4 мм × SLR (14 при −8° на середині, 14.65 при −9.3° на верху) / 10 → 30 і 31.4 см
+    assert m["fresh_cm"] == pytest.approx(30.7, abs=0.05)
+    assert m["snow_36h_cm"] == pytest.approx(30.7, abs=0.05)
+    assert m["snow_48h_w_cm"] == pytest.approx(15)
     assert s["bluebird"] is True
-    assert s["powder"] == pytest.approx(8.5)
+    assert s["powder"] == pytest.approx(9.07, abs=0.05)
     assert s["sun"] >= 9
     assert s["label"] == "ТОП" and s["overall"] >= 8
     assert any(f["code"] == "bluebird" for f in s["flags"])
@@ -95,9 +99,19 @@ def test_crust_not_capped_with_lots_of_fresh_snow(cfg):
 
 def test_rain_then_frost_is_crust(cfg):
     h = make_hourly()
-    setv(h, "rain", dt(D2, 3), dt(D2, 6), 1.0, elevs=("mid",))
+    rain(h, dt(D2, 3), dt(D2, 6), 1.0)
     _, s = run(h, cfg)
     assert any(f["code"] == "crust" for f in s["flags"])
+
+
+def test_cold_precipitation_is_snow_not_rain(cfg):
+    # Open-Meteo віддав «rain» при −8° (сітка моделі нижча й тепліша) — на схилі це сніг, а не дощ/наст
+    h = make_hourly()
+    setv(h, "precipitation", dt(D2, 3), dt(D2, 6), 1.0, elevs=("mid",))
+    setv(h, "rain", dt(D2, 3), dt(D2, 6), 1.0, elevs=("mid",))
+    m, s = run(h, cfg)
+    assert not any(f["code"] == "crust" for f in s["flags"])
+    assert (m["rain_day_mm"] or 0) == 0
 
 
 def test_no_crust_without_frost_after(cfg):
@@ -114,15 +128,23 @@ def test_wet_snow_penalty(cfg):
     setv(h, "temperature_2m", dt(D, 0), dt(D, 10), 0.5, elevs=("mid",))
     m, s = run(h, cfg)
     assert m["wet_snow"] is True
-    assert s["powder"] == pytest.approx(7 - cfg["thresholds"]["powder"]["wet_snow_penalty"])
+    pw = cfg["thresholds"]["powder"]
+    # на середині +0.5° — сніг щільний (SLR ~7.7), на верху −9.3° — пухкий
+    assert m["fresh_cm"] == pytest.approx((10.95 + 20.93) / 2, abs=0.05)
+    assert s["powder"] == pytest.approx(interp_curve(m["fresh_cm"], pw["curve"]) - pw["wet_snow_penalty"], abs=0.05)
 
 
 def test_rain_penalty_on_powder(cfg):
     h = make_hourly()
     setv(h, "snowfall", dt(D, 0), dt(D, 10), 1.0)
-    setv(h, "rain", dt(D, 2), dt(D, 4), 0.5, elevs=("mid",))
-    _, s = run(h, cfg)
-    assert s["powder"] == pytest.approx(7 - cfg["thresholds"]["powder"]["rain_penalty"])
+    rain(h, dt(D, 2), dt(D, 4), 0.5)
+    m, s = run(h, cfg)
+    assert m["rain_fresh_mm"] >= 1.0   # при +2° і сніг із цих годин стає дощем
+    pw = cfg["thresholds"]["powder"]
+    # дощ на сніг, потім мороз — ще й НАСТ: оцінка не вище powder_cap
+    cap = cfg["thresholds"]["crust"]["powder_cap"]
+    assert m["crust"] is True
+    assert s["powder"] == pytest.approx(min(cap, interp_curve(m["fresh_cm"], pw["curve"]) - pw["rain_penalty"]), abs=0.05)
 
 
 def test_inversion_freezing_level_is_not_thaw(cfg):
@@ -181,7 +203,7 @@ def test_windchill(cfg, feel, expected):
 
 def test_rain_in_ski_hours_penalised(cfg):
     h = make_hourly()
-    setv(h, "rain", dt(D, 10), dt(D, 13), 0.5, elevs=("mid",))
+    rain(h, dt(D, 10), dt(D, 13), 0.5, temp=0.8)   # біля нуля, щоб не було «відлиги» на верху
     _, s = run(h, cfg)
     assert s["safety"] == pytest.approx(10 - cfg["thresholds"]["rain_ski_penalty"])
 
@@ -203,7 +225,7 @@ def test_avalanche(cfg, snow_per_h, gust, rain, expected):
     setv(h, "snowfall", dt(D1, 0), dt(D1, 24), snow_per_h)
     setv(h, "wind_gusts_10m", dt(D1, 12), dt(D1, 18), float(gust), elevs=("top",))
     if rain:
-        setv(h, "rain", dt(D, 6), dt(D, 7), float(rain), elevs=("mid",))
+        globals()["rain"](h, dt(D, 6), dt(D, 7), float(rain))
     m, s = run(h, cfg)
     assert m["avalanche"]["name"] == expected
     if expected in ("значний", "високий"):
@@ -223,13 +245,21 @@ def test_avalanche_rapid_warming(cfg):
 
 def test_missing_variables_do_not_crash(cfg):
     drop = ("cloud_cover", "cloud_cover_low", "sunshine_duration", "visibility", "wind_gusts_10m",
-            "snowfall", "freezing_level_height", "apparent_temperature", "rain", "snow_depth", "weather_code")
+            "snowfall", "precipitation", "freezing_level_height", "apparent_temperature", "rain", "snow_depth",
+            "weather_code")
     h = make_hourly(drop=drop)
     m, s = run(h, cfg)
     assert s["sun"] == 5.0
     assert s["powder"] == 0
     assert {"сніг", "хмарність", "пориви"} <= set(m["missing"])
     assert s["label"] in {"ТОП", "Норм", "Так собі", "Не їдь"}
+
+
+def test_snow_known_from_precipitation_when_snowfall_missing(cfg):
+    h = make_hourly(drop=("snowfall",))
+    setv(h, "precipitation", dt(D, 0), dt(D, 5), 1.0)     # 5 мм води при морозі
+    m, _ = run(h, cfg)
+    assert "сніг" not in m["missing"] and m["fresh_cm"] > 6
 
 
 def test_all_null_series_treated_as_missing(cfg):

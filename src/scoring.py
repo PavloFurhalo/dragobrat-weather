@@ -63,6 +63,11 @@ class Hourly:
         """«liquid» (дощ + зливи, з precipitation) якщо є, інакше rain."""
         return "liquid" if self.has("mid", "liquid") else "rain"
 
+    def snow_var(self) -> str:
+        """«snow_cm» (наш розрахунок: сніг на кожній висоті, пухкість від морозу) якщо є, інакше snowfall
+        з Open-Meteo (1 мм води = 0.7 см — для сухого снігу вдвічі менше реального)."""
+        return "snow_cm" if self.has("mid", "snow_cm") else "snowfall"
+
     def covers(self, day: date) -> bool:
         d0 = datetime.combine(day, time(0))
         return self.has("mid", "temperature_2m") and any(
@@ -110,10 +115,13 @@ def day_metrics(h: Hourly, day: date, cfg: dict) -> dict | None:
     m: dict = {"date": day.isoformat(), "missing": []}
 
     # Сніг/дощ
-    m["fresh_cm"] = _mean_mid_top(h, "snowfall", s0 - 24 * H, s1)
-    m["snow_36h_cm"] = _mean_mid_top(h, "snowfall", s0 - 36 * H, s0)
-    m["snow_48h_cm"] = _mean_mid_top(h, "snowfall", s1 - 48 * H, s1)
-    m["snow_day_cm"] = h.acc("mid", "snowfall", d0, d0 + 24 * H)
+    SNOW = h.snow_var()
+    m["fresh_cm"] = _mean_mid_top(h, SNOW, s0 - 24 * H, s1)
+    m["snow_36h_cm"] = _mean_mid_top(h, SNOW, s0 - 36 * H, s0)
+    m["snow_48h_cm"] = _mean_mid_top(h, SNOW, s1 - 48 * H, s1)
+    m["snow_day_cm"] = h.acc("mid", SNOW, d0, d0 + 24 * H)
+    # для лавин — «модельні» см (водний еквівалент × 0.7): пороги звірені з ЦГМ саме в цій шкалі
+    m["snow_48h_w_cm"] = _mean_mid_top(h, "snowfall", s1 - 48 * H, s1)
     m["rain_fresh_mm"] = h.acc("mid", RAIN, s0 - 24 * H, s1)
     m["rain_ski_mm"] = h.acc("mid", RAIN, s0, s1)
     m["rain_day_mm"] = h.acc("mid", RAIN, d0, d0 + 24 * H)
@@ -156,7 +164,7 @@ def day_metrics(h: Hourly, day: date, cfg: dict) -> dict | None:
 
     # Мокрий сніг: година снігопаду при T(середина) > порога
     pw = th["powder"]
-    snow_p = dict(h.pairs("mid", "snowfall", s0 - 24 * H, s1, include_start=False))
+    snow_p = dict(h.pairs("mid", SNOW, s0 - 24 * H, s1, include_start=False))
     temp_p = dict(h.pairs("mid", "temperature_2m", s0 - 24 * H, s1, include_start=False))
     m["wet_snow"] = any(
         (sv or 0) >= pw["wet_snow_min_cm_h"] and temp_p.get(t) is not None and temp_p[t] > pw["wet_snow_temp_c"]
@@ -194,7 +202,9 @@ def day_metrics(h: Hourly, day: date, cfg: dict) -> dict | None:
 
 
 def avalanche_level(m: dict, av: dict) -> dict:
-    s48 = m.get("snow_48h_cm") or 0.0
+    s48_real = m.get("snow_48h_cm") or 0.0
+    s48 = m.get("snow_48h_w_cm")
+    s48 = s48_real if s48 is None else s48
     level, reasons = 0, []
     if s48 >= av["high_snow_48h_cm"]:
         level = 3
@@ -203,7 +213,7 @@ def avalanche_level(m: dict, av: dict) -> dict:
     elif s48 >= av["moderate_snow_48h_cm"]:
         level = 1
     if s48 >= av["moderate_snow_48h_cm"]:
-        reasons.append(f"{s48:.0f} см снігу за 48 год")
+        reasons.append(f"{s48_real:.0f} см снігу за 48 год (≈{s48 / 0.7:.0f} мм води)")
     if s48 >= av["min_fresh_for_bumps_cm"]:
         g = m.get("gust_48h_max_kmh")
         if g is not None and g > av["wind_kmh"]:

@@ -4,10 +4,10 @@ from __future__ import annotations
 import logging
 from datetime import date, datetime, time, timedelta
 
-from . import plain, scoring
+from . import plain, scoring, slope
 from .fetch import HOURLY_VARS
 from .scoring import ELEVS, Hourly
-from .util import (circular_mean, day_name, fmt_date, fmt_day, fmt_temp, mean, percentile, r1, vsum,
+from .util import (circular_mean, clamp, day_name, fmt_date, fmt_day, fmt_temp, mean, percentile, r1, vsum,
                    weather_info, wind_dir)
 
 log = logging.getLogger("dragobrat.analyze")
@@ -96,10 +96,35 @@ def build_hourly(raw: dict, cfg: dict) -> tuple[Hourly, dict[str, Hourly], bool]
         d = {e: dict(v) for e, v in data.items()}
         _fill_freezing_level(d, n, cfg)
         per_model[m] = Hourly(times, d)
-    return Hourly(times, cons), per_model, fl_est
+        slope.add_snow_cm(per_model[m], cfg)
+    ch = Hourly(times, cons)
+    slope.add_snow_cm(ch, cfg)   # «справжні» см з урахуванням морозу на кожній висоті
+    return ch, per_model, fl_est
 
 
 # ─────────────────────── Ансамбль ───────────────────────
+
+def _scale_ensemble_snow(st: dict, cons: Hourly, day: date, cfg: dict) -> None:
+    """Ансамбль дає snowfall у «модельних» см (вода × 0.7). Переводимо в наші см тим самим
+    коефіцієнтом, що й консенсус цього дня (а без снігу в консенсусі — за пухкістю при T дня)."""
+    if cons.snow_var() != "snow_cm":
+        return
+    sk = cfg["ski_hours"]
+    s0 = datetime.combine(day, time(sk["start"]))
+    a, b = s0 - timedelta(hours=24), datetime.combine(day, time(sk["end"]))
+    ours, om = cons.acc("mid", "snow_cm", a, b), cons.acc("mid", "snowfall", a, b)
+    if ours is not None and om is not None and om >= 0.3:
+        k = ours / om
+    else:
+        t = mean(cons.values("mid", "temperature_2m", a, b))
+        k = slope.slr(t, None, cfg["slope"]) / 7.0 if t is not None else 1.0
+    # ансамбль і консенсус можуть по-різному ділити опади на сніг/дощ — тримаємо k у фізичних межах пухкості
+    curve = [v for _, v in cfg["slope"]["slr_curve"]]
+    k = clamp(k, min(curve) / 7.0, max(curve) / 7.0)
+    for p in (10, 50, 90):
+        if st.get(f"snow_p{p}") is not None:
+            st[f"snow_p{p}"] = r1(st[f"snow_p{p}"] * k)
+
 
 def ensemble_day_stats(ens: dict | None, day: date, cfg: dict) -> dict | None:
     if not ens:
@@ -161,7 +186,7 @@ def day_summary(d: dict) -> str:
     parts = []
     fresh = m.get("fresh_cm") or 0
     if fresh >= 1:
-        parts.append(f"свіжих ~{fresh:.0f} см")
+        parts.append(f"нового снігу за добу ~{fresh:.0f} см")
     parts.append(sky_word(m.get("cloud_pct")))
     tp = temp_phrase(m)
     if tp:
@@ -244,6 +269,8 @@ def analyze(raw: dict, ens: dict | None, cfg: dict, now: datetime, official: dic
                             "tmean_mid": r1(mm["tmean_mid"]), "gust_max_kmh": r1(mm["gust_max_kmh"]),
                             "overall": s["overall"], "label": s["label"], "label_key": s["label_key"]}
         ens_stats = ensemble_day_stats(ens, d, cfg)
+        if ens_stats and m:
+            _scale_ensemble_snow(ens_stats, cons, d, cfg)
         conf = scoring.confidence(i, pm, ens_stats, cfg)
         code_icon, code_text = weather_info(m.get("weather_code"))
         days.append({
@@ -341,7 +368,7 @@ def hourly_table(cons: Hourly, now: datetime) -> list[dict]:
             "icon": icon, "sky": text,
             "t_mid": r1(g("mid", "temperature_2m")), "t_top": r1(g("top", "temperature_2m")),
             "feel_top": r1(g("top", "apparent_temperature")),
-            "snow": r1(g("mid", "snowfall")), "rain": r1(g("mid", cons.rain_var())),
+            "snow": r1(g("mid", cons.snow_var())), "rain": r1(g("mid", cons.rain_var())),
             "cloud": r1(g("mid", "cloud_cover")), "cloud_low": r1(g("mid", "cloud_cover_low")),
             "wind": r1(g("top", "wind_speed_10m")), "gust": r1(g("top", "wind_gusts_10m")),
             "dir": wind_dir(g("top", "wind_direction_10m")),
@@ -378,7 +405,7 @@ def chart_data(cons: Hourly, per_model: dict[str, Hourly], raw: dict, cfg: dict,
         "cloud": r(cons.series("mid", "cloud_cover")),
         "cloud_low": r(cons.series("mid", "cloud_cover_low")),
         # для анімованої сцени на сайті: снігопад, вітер і його напрямок
-        "snow": r(cons.series("mid", "snowfall")),
+        "snow": r(cons.series("mid", cons.snow_var())),
         "wind": r(cons.series("top", "wind_speed_10m")),
         "wdir": [None if v is None else round(v) for v in cons.series("top", "wind_direction_10m")],
         "snow_depth": {names.get(m, m): [None if v is None else round(v * 100) for v in h.series("mid", "snow_depth")]
@@ -391,7 +418,7 @@ def chart_data(cons: Hourly, per_model: dict[str, Hourly], raw: dict, cfg: dict,
         vals = []
         for d in dates:
             d0 = datetime.combine(d, time(0))
-            day_vals = h.values("mid", "snowfall", d0, d0 + timedelta(hours=24), include_start=False)
+            day_vals = h.values("mid", h.snow_var(), d0, d0 + timedelta(hours=24), include_start=False)
             full = len(day_vals) == 24 and all(v is not None for v in day_vals)
             vals.append(r1(sum(day_vals)) if full else None)   # неповний день — не малюємо
         daily["snow_by_model"][names.get(m, m)] = vals

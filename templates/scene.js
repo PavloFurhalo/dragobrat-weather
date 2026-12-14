@@ -38,7 +38,7 @@
     : (Math.abs(nowMin - sunrise) <= 35 || Math.abs(nowMin - sunset) <= 35) ? "dusk" : "day";
   var overcast = Math.min(1, Math.max(0, (W_NOW.cloud - 35) / 55));          // 0 ясно … 1 суцільно
   var fog = Math.min(1, Math.max(0, (W_NOW.cloudLow - 50) / 45));            // низькі хмари на хребтах
-  var powder = Math.max(0.35, Math.min(1.3, Math.max(SC.snow48 || 0, SC.fresh || 0) / 18));
+  var powder = Math.max(0.35, Math.min(1.3, Math.max(SC.snow48 || 0, SC.fresh || 0) / 36));
   var snowRate = Math.max(0, W_NOW.snow || 0);                               // см/год
   // куди зносить сніг: вітер «звідки» → рух «куди»; схід праворуч
   var windRad = (W_NOW.wdir || 0) * Math.PI / 180;

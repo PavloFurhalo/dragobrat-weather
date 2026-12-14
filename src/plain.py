@@ -1,48 +1,32 @@
 """«Простими словами»: скільки пухляку лежить, скільки нападе, чи буде сонце, і що це означає.
 
-Пухляк = сніг, що нападав за останні 72 год, але лише після останньої відлиги чи дощу
-(старіший уже злежався або взявся настом). Усі числа — середнє моделей, з розкидом, якщо моделі
-не згодні.
+Сніг рахує src/slope.py (окремо для верху/середини/низу, з морозом, осіданням, вітром і ратраком).
+«Пухляк поруч» — незайманий сніг за 72 год після останньої відлиги чи дощу (поза ратраком);
+«на трасі» — що нападало після нічного ратрака.
 """
 from __future__ import annotations
 
 from datetime import datetime, time, timedelta
 
+from . import slope
 from .scoring import Hourly
-from .util import day_name, fmt_date, fmt_temp, mean
+from .util import day_name, fmt_date, fmt_temp
 
 H = timedelta(hours=1)
 
 
-def snow_between(h: Hourly, a: datetime, b: datetime) -> float:
-    """Сніг (см) за (a, b], середнє 1500 і 1700 м."""
-    if b <= a:
-        return 0.0
-    return mean([h.acc("mid", "snowfall", a, b), h.acc("top", "snowfall", a, b)]) or 0.0
-
-
-def model_range(per_model: dict[str, Hourly], a: datetime, b: datetime) -> tuple[float, float] | None:
+def model_range(per_model: dict[str, Hourly], a: datetime, b: datetime, sc: dict) -> tuple[float, float] | None:
+    """Розкид моделей щодо нового снігу (см) на середині схилу за (a, b]."""
     vals = []
     for h in per_model.values():
-        s = h.values("mid", "snowfall", a, b, include_start=False)
-        if s and all(v is not None for v in s):
-            vals.append(sum(s))
+        if not h.covers(a.date()) and not h.covers(b.date()):
+            continue
+        t = h.values("mid", "temperature_2m", a, b, include_start=False)
+        if t and all(v is not None for v in t):
+            v = slope.new_snow_cm(h, "mid", a, b, sc)
+            if v is not None:
+                vals.append(v)
     return (min(vals), max(vals)) if len(vals) >= 2 else None
-
-
-def powder_at(h: Hourly, t: datetime, cfg: dict) -> dict:
-    cr = cfg["thresholds"]["crust"]
-    lb = t - timedelta(hours=72)
-    rain = h.rain_var()
-    spoil = [tt for tt, v in h.pairs("mid", "temperature_2m", lb, t, include_start=False)
-             if v is not None and v > cr["thaw_temp_c"]]
-    spoil += [tt for tt, v in h.pairs("mid", rain, lb, t, include_start=False)
-              if v is not None and v >= cr["rain_mm_h"]]
-    last = max(spoil) if spoil else None
-    start = last if last else lb
-    cm = snow_between(h, start, t)
-    gust = max([v for v in h.values("top", "wind_gusts_10m", start, t) if v is not None] or [0])
-    return {"cm": cm, "since": start, "spoiled_at": last, "windy": gust >= 50, "gust": gust}
 
 
 def cm_text(x: float) -> str:
@@ -110,11 +94,14 @@ def advice(card: dict, d: dict) -> str:
         parts.append("Хмари лежать на схилі — майже нічого не видно."
                      + (" Пухляк є, але катати наосліп: бери жовту лінзу, тримайся лісу." if p >= 5 else
                         " Краще обрати інший день."))
+    elif card.get("piste_cm", 0) >= 5 and p >= 5:
+        parts.append(f"На трасі зранку свіжий шар ~{card['piste_text']} см — бери перші підйоми, до ~11:00 розкатають."
+                     + (" І ще сонце — кайф." if s >= 4 else ""))
     elif p >= 15:
-        parts.append("Багато пухляку!" + (" Але сіро — бери лінзу для поганої видимості й тримайся ближче до лісу."
+        parts.append("Багато пухляку поруч із трасами!" + (" Але сіро — бери лінзу для поганої видимості й тримайся ближче до лісу."
                                           if s < 1.5 else " І ще сонце — кайф."))
     elif p >= 5:
-        parts.append("Є свіжий пухляк, катається мʼяко." + (" Сонця не чекай." if s < 1 else ""))
+        parts.append("Траси вкатані, пухляк — поруч із трасами й на узліссі." + (" Сонця не чекай." if s < 1 else ""))
     elif m.get("crust"):
         parts.append("Свіжого снігу мало, під ним наст — жорстко, поза трасами не варто.")
     else:
@@ -139,11 +126,19 @@ def _avalanche(d: dict, official: dict | None) -> dict:
     return {"official": False, "level": a["level"], "text": f"Наша груба оцінка лавин: {a['name']}"}
 
 
+def _cm(x: float | None) -> str:
+    return "?" if x is None else cm_text(x)
+
+
 def build(cons: Hourly, per_model: dict[str, Hourly], days: list[dict], now: datetime, cfg: dict,
           official: dict | None) -> dict:
     sk = cfg["ski_hours"]
+    sc = slope.params(cfg)
     ski_len = sk["end"] - sk["start"]
-    nowh = now.replace(minute=0, second=0, microsecond=0)
+    nowh = now.replace(minute=0, second=0, microsecond=0, tzinfo=None)
+    sims = slope.simulate_all(cons, cfg)
+    elevs = cfg.get("elevations", {})
+    mid = sims.get("mid")
     cards = []
     titles = ["Сьогодні", "Завтра", "Післязавтра"]
     for k, d in enumerate(days[:3]):
@@ -152,31 +147,48 @@ def build(cons: Hourly, per_model: dict[str, Hourly], days: list[dict], now: dat
         s0, s1 = d0 + timedelta(hours=sk["start"]), d0 + timedelta(hours=sk["end"])
         closed = k == 0 and nowh >= s1
         if k == 0:
-            pw = powder_at(cons, nowh, cfg)
-            powder_label = "Пухляку лежить зараз"
+            at = nowh
+            powder_label = "Пухляку поруч з трасою зараз"
             windows = [("ще сьогодні", nowh, d0 + 24 * H)]
+            if nowh < s0:
+                slope_hint = "Зараз. На трасі — що нападало після ратрака; з 9:00 його розкатують, до ~11:00."
+            elif nowh.hour < sc["first_tracks_until"]:
+                slope_hint = "Зараз. Свіже на трасі вже розкатують — поспіши, до ~11:00."
+            else:
+                slope_hint = "Зараз. Свіже на трасі вже розкатане лижниками; пухляк — поруч із трасою."
         else:
-            pw = powder_at(cons, s0, cfg)
-            powder_label = "Пухляку буде зранку"
+            at = s0
+            powder_label = "Пухляку поруч з трасою зранку"
             windows = [("за ніч (до 9:00)", max(nowh, s0 - 17 * H), s0), ("вдень", s0, s1)]
+            slope_hint = ("О 9:00. Ратрак вкатує трасу ввечері (~22:00): на трасі — лише те, що нападало після "
+                          "нього, і до ~11:00 його розкатають. «Поруч» — незайманий сніг біля трас і на узліссі.")
+        st = mid.at(at) if mid else None
+        off_cm = st.off_cm if st and st.known else None
+        piste_cm = st.piste_cm if st and st.known else None
         note = []
-        if pw["spoiled_at"]:
-            note.append(f"після відлиги/дощу ({day_name(pw['spoiled_at'].date(), True)} "
-                        f"{pw['spoiled_at']:%H}:00) — під ним наст")
-        else:
-            note.append("нападало за 3 доби, відлиги не було")
-        if pw["windy"] and pw["cm"] >= 3:
-            note.append("вітер міг його ущільнити — шукай за перегинами й у лісі")
+        if st and st.spoiled_at:
+            note.append(f"після відлиги/дощу ({day_name(st.spoiled_at.date(), True)} "
+                        f"{st.spoiled_at:%H}:00) — під ним наст")
+        elif off_cm is not None:
+            note.append("нападало за останні дні, вже трохи осів; відлиги не було")
+        if st and st.blown_frac >= sc["blown_note_frac"]:
+            note.append("вітер здуває з відкритих місць — шукай у лісі й за перегинами")
         new = []
         for label, a, b in windows:
-            cm = snow_between(cons, a, b)
-            rng = model_range(per_model, a, b)
+            cm = slope.new_snow_cm(cons, "mid", a, b, sc) or 0.0
+            rng = model_range(per_model, a, b, sc)
             new.append({"when": label, "cm": cm_text(cm),
                         "range": f"{rng[0]:.0f}–{rng[1]:.0f}" if rng and rng[1] - rng[0] >= 2 else None})
+        prof = [{**r, "piste": cm_text(r["piste_cm"]), "off": cm_text(r["off_cm"])}
+                for r in slope.profile(sims, at, cfg, elevs)]
+        for r in prof:
+            r.pop("spoiled_at", None)
         card = {
             "title": titles[k], "date": d["date"], "day": f"{day_name(dd.date())} {fmt_date(dd.date())}",
-            "closed": closed, "powder_label": powder_label, "powder_cm": round(pw["cm"]),
-            "powder_text": cm_text(pw["cm"]), "powder_note": "; ".join(note),
+            "closed": closed, "powder_label": powder_label, "powder_cm": round(off_cm or 0),
+            "powder_text": _cm(off_cm), "powder_note": "; ".join(note),
+            "piste_cm": round(piste_cm or 0), "piste_text": _cm(piste_cm),
+            "slope": prof, "slope_hint": slope_hint,
             "new_snow": new, "no_new_snow": all(x["cm"] == "0" for x in new),
             "sun": sun_words(d["metrics"], ski_len), "wind": wind_words(d["metrics"].get("gust_max_kmh")),
             "temp": temp_words(d["metrics"]),
@@ -190,11 +202,14 @@ def build(cons: Hourly, per_model: dict[str, Hourly], days: list[dict], now: dat
     week = []
     for d in days:
         dd = datetime.fromisoformat(d["date"])
-        s0 = datetime.combine(dd.date(), time(sk["start"]))
-        pw = powder_at(cons, s0, cfg)
+        d0 = datetime.combine(dd.date(), time(0))
+        st = mid.at(d0 + timedelta(hours=sk["start"])) if mid else None
+        known = bool(st and st.known)
         sun = sun_words(d["metrics"], ski_len)
         week.append({"date": d["date"], "day": f"{day_name(dd.date(), True)} {fmt_date(dd.date())}",
-                     "powder": cm_text(pw["cm"]), "new": cm_text(d["metrics"].get("snow_day_cm") or 0),
+                     "powder": _cm(st.off_cm if known else None),
+                     "piste": _cm(st.piste_cm if known else None),
+                     "new": _cm(slope.new_snow_cm(cons, "mid", d0, d0 + 24 * H, sc)),
                      "sun_icon": sun[0], "sun": sun[1].split(",")[0].split(" (")[0],
                      "temp": f"{fmt_temp(d['metrics'].get('tmin_mid'))}…{fmt_temp(d['metrics'].get('tmax_mid'))}",
                      "label": d["label"], "label_key": d["label_key"], "bluebird": d.get("bluebird"),
@@ -202,15 +217,18 @@ def build(cons: Hourly, per_model: dict[str, Hourly], days: list[dict], now: dat
 
     # головний рядок у шапці: сьогодні, а ввечері — вже завтра
     main = next((c for c in cards if not c["closed"]), cards[0] if cards else None)
-    headline = ""
+    headline, headline_sub = "", ""
     if main:
         sun_t = main["sun"][1].split(",")[0].split(" (")[0].lower()
-        headline = (f"{main['title']}: {main['powder_text']} см пухляку"
-                    f"{' зранку' if main['title'] != 'Сьогодні' else ''}, {sun_t}, "
+        when = " зранку" if main["title"] != "Сьогодні" else ""
+        headline = (f"{main['title']}{when}: {main['powder_text']} см пухляку · {sun_t} · "
                     f"{main['temp'].split(',')[0].lower()}")
+        if main["slope"]:
+            headline_sub = ("🎿 На трасі свіжого (після ратрака): "
+                            + " · ".join(f"{r['name'].lower()} {r['piste']}" for r in main["slope"]) + " см")
     off = official or {}
     return {
-        "cards": cards, "week": week, "headline": headline,
+        "cards": cards, "week": week, "headline": headline, "headline_sub": headline_sub,
         "snow_depth_cm": off.get("snow_depth_cm"), "snow_depth_issued": off.get("snow_depth_issued"),
         "official_cached": bool(off.get("from_cache")), "events": off.get("events", []),
         "official_url": off.get("source"),
