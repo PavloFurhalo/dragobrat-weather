@@ -10,8 +10,11 @@
 <link rel="stylesheet" href="style.css">
 </head>
 <body>
+<canvas id="page-snow" aria-hidden="true" hidden></canvas>
 <header class="hero">
+  <canvas id="scene" aria-hidden="true"></canvas>
   <div class="wrap">
+    <button id="anim-toggle" type="button" class="anim-toggle" aria-pressed="true" hidden>❄️ Анімації</button>
     <p class="eyebrow">🏔 Драгобрат · {{ d.elevations.low }}–{{ d.elevations.top }} м · лижний час {{ '%02d' % d.ski_hours.start }}:00–{{ '%02d' % d.ski_hours.end }}:00</p>
     <h1 class="verdict">{{ d.verdict.text }}</h1>
     <p class="meta">
@@ -22,6 +25,7 @@
     <p class="stale" role="alert">⚠️ Дані застаріли, оновлено: {{ d.generated_at | dt }}. {{ d.get('stale_reason', '') }}</p>
     {% endif %}
     <p class="stale" id="stale-js" hidden role="alert"></p>
+    <p class="now-chip" id="now-chip" hidden></p>
     <nav class="tabs">
       <a href="#days">Дні</a><a href="#charts">Графіки</a><a href="#hourly">72 год</a><a href="#past">Минулі дні</a><a href="#safety">Безпека</a><a href="#cams">Камери</a>
     </nav>
@@ -187,5 +191,6 @@
 <script id="chart-data" type="application/json">{{ charts_json | safe }}</script>
 <script src="{{ chartjs.src }}" integrity="{{ chartjs.integrity }}" crossorigin="anonymous" defer></script>
 <script src="app.js" defer></script>
+<script src="scene.js" defer></script>
 </body>
 </html>

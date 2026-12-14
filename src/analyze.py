@@ -375,6 +375,10 @@ def chart_data(cons: Hourly, per_model: dict[str, Hourly], raw: dict, cfg: dict,
                                          if h.has("top", "wind_gusts_10m")], len(cons.times))),
         "cloud": r(cons.series("mid", "cloud_cover")),
         "cloud_low": r(cons.series("mid", "cloud_cover_low")),
+        # для анімованої сцени на сайті: снігопад, вітер і його напрямок
+        "snow": r(cons.series("mid", "snowfall")),
+        "wind": r(cons.series("top", "wind_speed_10m")),
+        "wdir": [None if v is None else round(v) for v in cons.series("top", "wind_direction_10m")],
         "snow_depth": {names.get(m, m): [None if v is None else round(v * 100) for v in h.series("mid", "snow_depth")]
                        for m, h in per_model.items() if h.has("mid", "snow_depth")},
     }

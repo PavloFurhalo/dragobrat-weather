@@ -37,12 +37,25 @@ def _env() -> Environment:
     return env
 
 
+def scene_data(data: dict) -> dict:
+    """Що потрібно анімованій сцені: схід/захід, свіжий сніг (сила «пухляку»), BLUEBIRD попереду."""
+    days = data.get("days") or []
+    first = days[0].get("metrics", {}) if days else {}
+    return {
+        "sun": [[d.get("date"), d.get("sunrise"), d.get("sunset")] for d in days],
+        "snow48": first.get("snow_48h_cm") or 0,
+        "fresh": first.get("fresh_cm") or 0,
+        "bluebird": any(d.get("bluebird") for d in days[:7]),
+    }
+
+
 def build_site(data: dict, cfg: dict, out_dir: str | Path, site_url: str = "") -> Path:
     out = Path(out_dir)
     out.mkdir(parents=True, exist_ok=True)
     charts_json = json.dumps({"charts": data.get("charts", {}), "generated_at_utc": data.get("generated_at_utc"),
                               "generated_at": data.get("generated_at"),
                               "elevations": data.get("elevations"),
+                              "scene": scene_data(data),
                               "thresholds": {"gust_warn": cfg["thresholds"]["wind"]["gust_warn_kmh"],
                                              "gust_stop": cfg["thresholds"]["wind"]["gust_stop_kmh"]}},
                              ensure_ascii=False, separators=(",", ":")).replace("</", "<\\/")
@@ -51,7 +64,7 @@ def build_site(data: dict, cfg: dict, out_dir: str | Path, site_url: str = "") -
         watched=set(cfg.get("watched_dates", [])))
     (out / "index.html").write_text(html, encoding="utf-8")
     (out / "data.json").write_text(json.dumps(data, ensure_ascii=False, separators=(",", ":")), encoding="utf-8")
-    for f in ("style.css", "app.js"):
+    for f in ("style.css", "app.js", "scene.js"):
         shutil.copy(TEMPLATES / f, out / f)
     log.info("Сайт зібрано: %s (%d КБ html)", out / "index.html", len(html.encode()) // 1024)
     return out / "index.html"
