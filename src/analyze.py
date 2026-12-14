@@ -2,28 +2,18 @@
 from __future__ import annotations
 
 import logging
-import math
 from datetime import date, datetime, time, timedelta
 
 from . import scoring
 from .fetch import HOURLY_VARS
 from .scoring import ELEVS, Hourly
-from .util import (fmt_date, fmt_day, fmt_temp, mean, percentile, r1, vsum, weather_info, wind_dir,
-                   day_name)
+from .util import (circular_mean, day_name, fmt_date, fmt_day, fmt_temp, mean, percentile, r1, vsum,
+                   weather_info, wind_dir)
 
 log = logging.getLogger("dragobrat.analyze")
 
 
 # ─────────────────────── Консенсус ───────────────────────
-
-def _circular_mean(vals: list) -> float | None:
-    v = [x for x in vals if x is not None]
-    if not v:
-        return None
-    s = sum(math.sin(math.radians(x)) for x in v)
-    c = sum(math.cos(math.radians(x)) for x in v)
-    return (math.degrees(math.atan2(s, c)) + 360) % 360
-
 
 def _mode(vals: list) -> float | None:
     v = [int(x) for x in vals if x is not None]
@@ -56,14 +46,37 @@ def _fill_freezing_level(data: dict, n: int, cfg: dict) -> bool:
     return estimated
 
 
+SNOW_CM_PER_MM = 0.7  # Open-Meteo: 7 см снігу ≈ 10 мм води
+
+
+def _add_liquid(models: dict) -> None:
+    """Рідкі опади = precipitation − сніг у водному еквіваленті (≥ rain).
+    Змінна rain в Open-Meteo не містить конвективних злив (showers), а precipitation — містить."""
+    for data in models.values():
+        for vars_ in data.values():
+            pr, sn, rn = vars_.get("precipitation"), vars_.get("snowfall"), vars_.get("rain")
+            if pr is None:
+                continue
+            out = []
+            for i, p in enumerate(pr):
+                if p is None:
+                    out.append(None)
+                    continue
+                s = (sn[i] if sn and sn[i] is not None else 0.0) / SNOW_CM_PER_MM
+                liq = max(0.0, p - s, (rn[i] if rn and rn[i] is not None else 0.0))
+                out.append(round(liq, 2) if liq >= 0.05 else 0.0)
+            vars_["liquid"] = out
+
+
 def build_hourly(raw: dict, cfg: dict) -> tuple[Hourly, dict[str, Hourly], bool]:
     times = raw["times"]
     n = len(times)
     models = raw["models"]
+    _add_liquid(models)
     cons: dict[str, dict[str, list]] = {}
     for e in ELEVS:
         cons[e] = {}
-        for var in HOURLY_VARS:
+        for var in HOURLY_VARS + ["liquid"]:
             series = [models[m][e][var] for m in models if e in models[m] and var in models[m][e]]
             if not series:
                 continue
@@ -71,7 +84,7 @@ def build_hourly(raw: dict, cfg: dict) -> tuple[Hourly, dict[str, Hourly], bool]
             for i in range(n):
                 vals = [s[i] for s in series if i < len(s)]
                 if var == "wind_direction_10m":
-                    col.append(_circular_mean(vals))
+                    col.append(circular_mean(vals))
                 elif var == "weather_code":
                     col.append(_mode(vals))
                 else:
@@ -160,7 +173,7 @@ def day_summary(d: dict) -> str:
 
 
 def verdict(days: list[dict]) -> dict:
-    scored = [d for d in days if d.get("overall") is not None]
+    scored = [d for d in days if d.get("overall") is not None and not d.get("past_ski")]
     if not scored:
         return {"text": "Немає даних для оцінки днів.", "best_date": None}
     best = max(scored, key=lambda d: (d["overall"], -d["index"]))
@@ -222,6 +235,8 @@ def analyze(raw: dict, ens: dict | None, cfg: dict, now: datetime) -> dict:
         sc = scoring.score_day(m, cfg)
         pm = {}
         for name, h in per_model.items():
+            if not h.covers_fully(d, cfg):   # модель обривається посеред дня — не порівнюємо
+                continue
             mm = scoring.day_metrics(h, d, cfg)
             if mm:
                 s = scoring.score_day(mm, cfg)
@@ -233,6 +248,8 @@ def analyze(raw: dict, ens: dict | None, cfg: dict, now: datetime) -> dict:
         code_icon, code_text = weather_info(m.get("weather_code"))
         days.append({
             "date": d.isoformat(), "index": i, "weekday": day_name(d), "title": fmt_day(d),
+            # сьогодні після закриття схилів — не радимо цей день
+            "past_ski": i == 0 and now.hour >= cfg["ski_hours"]["end"],
             "metrics": _round_metrics(m), **sc,
             "per_model": pm, "ensemble": ens_stats, "confidence": conf,
             "icon": code_icon, "sky": code_text,
@@ -322,7 +339,7 @@ def hourly_table(cons: Hourly, now: datetime) -> list[dict]:
             "icon": icon, "sky": text,
             "t_mid": r1(g("mid", "temperature_2m")), "t_top": r1(g("top", "temperature_2m")),
             "feel_top": r1(g("top", "apparent_temperature")),
-            "snow": r1(g("mid", "snowfall")), "rain": r1(g("mid", "rain")),
+            "snow": r1(g("mid", "snowfall")), "rain": r1(g("mid", cons.rain_var())),
             "cloud": r1(g("mid", "cloud_cover")), "cloud_low": r1(g("mid", "cloud_cover_low")),
             "wind": r1(g("top", "wind_speed_10m")), "gust": r1(g("top", "wind_gusts_10m")),
             "dir": wind_dir(g("top", "wind_direction_10m")),
@@ -368,8 +385,9 @@ def chart_data(cons: Hourly, per_model: dict[str, Hourly], raw: dict, cfg: dict,
         vals = []
         for d in dates:
             d0 = datetime.combine(d, time(0))
-            covered = h.covers(d)
-            vals.append(r1(h.acc("mid", "snowfall", d0, d0 + timedelta(hours=24)) or 0.0) if covered else None)
+            day_vals = h.values("mid", "snowfall", d0, d0 + timedelta(hours=24), include_start=False)
+            full = len(day_vals) == 24 and all(v is not None for v in day_vals)
+            vals.append(r1(sum(day_vals)) if full else None)   # неповний день — не малюємо
         daily["snow_by_model"][names.get(m, m)] = vals
     for d in dates:
         mm = _metrics_for_charts(scoring.day_metrics(cons, d, cfg))

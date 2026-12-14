@@ -14,6 +14,7 @@ sys.path.insert(0, str(ROOT))
 from src.scoring import Hourly  # noqa: E402
 from src.util import load_config  # noqa: E402
 
+TEST_CONFIG = ROOT / "tests" / "config.test.yaml"
 START = date(2026, 12, 10)
 TODAY = date(2026, 12, 14)
 ELEV_DT = {"low": 1.3, "mid": 0.0, "top": -1.3}
@@ -21,7 +22,7 @@ ELEV_DT = {"low": 1.3, "mid": 0.0, "top": -1.3}
 
 @pytest.fixture
 def cfg():
-    c = load_config(ROOT / "config.yaml")
+    c = load_config(TEST_CONFIG)
     c["watched_dates"] = []
     return c
 

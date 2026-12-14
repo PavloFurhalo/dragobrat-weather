@@ -9,7 +9,7 @@ from src.analyze import analyze, build_hourly
 from src.fetch import FetchError
 from src.site import build_site
 
-from .conftest import TODAY, dt, make_raw, setv
+from .conftest import TEST_CONFIG, TODAY, dt, make_raw, setv
 
 NOW = datetime(2026, 12, 14, 18, 40)
 
@@ -74,7 +74,7 @@ def test_site_builds(cfg, raw, tmp_path):
 
 
 def _args(tmp_path, *extra):
-    return ["--state", str(tmp_path / "state.json"), "--out", str(tmp_path / "site"),
+    return ["--config", str(TEST_CONFIG), "--state", str(tmp_path / "state.json"), "--out", str(tmp_path / "site"),
             "--png-dir", str(tmp_path / "png"), *extra]
 
 

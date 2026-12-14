@@ -54,9 +54,9 @@ def overview_png(analysis: dict, path: str | Path, highlight: str | None = None)
 
     colors = [LABEL_COLORS[d["label_key"]] for d in days]
     bars = a1.bar(x, scores, width=0.68, color=colors, edgecolor=SURFACE, linewidth=2)
-    a1.set_ylim(0, 11.2)
+    a1.set_ylim(0, 12.6)
     a1.set_yticks([0, 4, 6, 8, 10])
-    a1.set_title("Драгобрат — оцінка дня (0–10) і свіжий сніг", color=INK, fontsize=12, loc="left", pad=10)
+    a1.set_title("Драгобрат — оцінка дня (0–10) і свіжий сніг", color=INK, fontsize=12, loc="left", pad=24)
     for i, (b, d) in enumerate(zip(bars, days)):
         txt = f"{d['overall']:.1f}"
         if d["bluebird"]:
@@ -68,8 +68,9 @@ def overview_png(analysis: dict, path: str | Path, highlight: str | None = None)
             b.set_linewidth(2.2)
     # легенда міток
     handles = [plt.Rectangle((0, 0), 1, 1, color=c) for c in LABEL_COLORS.values()]
-    a1.legend(handles, ["ТОП ≥8", "Норм 6–8", "Так собі 4–6", "Не їдь <4"], loc="upper right",
-              ncol=4, fontsize=7.5, frameon=False, labelcolor=INK2, bbox_to_anchor=(1, 1.02))
+    a1.legend(handles, ["ТОП ≥8", "Норм 6–8", "Так собі 4–6", "Не їдь <4"], loc="lower right",
+              ncol=4, fontsize=7.5, frameon=False, labelcolor=INK2, bbox_to_anchor=(1, 0.99),
+              borderaxespad=0.2)
 
     sb = a2.bar(x, snow, width=0.68, color=SNOW, edgecolor=SURFACE, linewidth=2)
     a2.set_ylabel("см", color=INK2, fontsize=9)

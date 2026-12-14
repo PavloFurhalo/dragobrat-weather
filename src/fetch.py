@@ -213,6 +213,9 @@ def parse_ensemble(payload, elev_keys: list[str], single_model: str | None = Non
     if len(locs) != len(elev_keys):
         raise FetchError(f"очікував {len(elev_keys)} локацій, отримав {len(locs)}")
     times = locs[0]["hourly"]["time"]
+    if single_model is None and any(v in locs[0].get("hourly", {}) for v in ENSEMBLE_VARS):
+        # Модель поза доменом викинута, і суфікси зникли — не вгадуємо, чия це модель
+        raise FetchError("ансамбль: відповідь без суфіксів моделей", 422)
     out: dict[str, dict] = {}
     for ek, loc in zip(elev_keys, locs):
         models: dict[str, dict[str, list]] = {}
@@ -243,9 +246,9 @@ def fetch_ensemble(cfg: dict, session: requests.Session | None = None, sleep=_ti
     }
     try:
         payload = _get(session, ENSEMBLE_URL, base | {"models": ",".join(models)}, cfg, sleep)
-        res = parse_ensemble(payload, ENSEMBLE_ELEVS)
+        res = parse_ensemble(payload, ENSEMBLE_ELEVS, single_model=models[0] if len(models) == 1 else None)
     except FetchError as e:
-        if not e.is_client_error:
+        if not e.is_client_error or len(models) == 1:
             log.error("Ensemble API недоступне: %s — працюю без ансамблів", e)
             return None
         parts = []

@@ -10,7 +10,7 @@ from __future__ import annotations
 import bisect
 from datetime import date, datetime, time, timedelta
 
-from .util import clamp, mean, vmax, vmin, vsum
+from .util import circular_mean, clamp, mean, vmax, vmin, vsum
 
 ELEVS = ("low", "mid", "top")
 AVALANCHE_LEVELS = ["низький", "помірний", "значний", "високий"]
@@ -50,6 +50,18 @@ class Hourly:
         if not self.has(elev, var):
             return None
         return vsum(self.values(elev, var, start, end, include_start=False))
+
+    def covers_fully(self, day: date, cfg: dict) -> bool:
+        """Модель має всі години вікна свіжого снігу і лижного часу (не обривається посеред дня)."""
+        sk = cfg["ski_hours"]
+        d0 = datetime.combine(day, time(0))
+        s0, s1 = d0 + timedelta(hours=sk["start"]), d0 + timedelta(hours=sk["end"])
+        t = self.values("mid", "temperature_2m", s0 - timedelta(hours=24), s1, include_start=False)
+        return bool(t) and all(v is not None for v in t) and len(t) == 24 + sk["end"] - sk["start"]
+
+    def rain_var(self) -> str:
+        """«liquid» (дощ + зливи, з precipitation) якщо є, інакше rain."""
+        return "liquid" if self.has("mid", "liquid") else "rain"
 
     def covers(self, day: date) -> bool:
         d0 = datetime.combine(day, time(0))
@@ -94,6 +106,7 @@ def day_metrics(h: Hourly, day: date, cfg: dict) -> dict | None:
     s0 = d0 + timedelta(hours=sk["start"])
     s1 = d0 + timedelta(hours=sk["end"])
     H = timedelta(hours=1)
+    RAIN = h.rain_var()
     m: dict = {"date": day.isoformat(), "missing": []}
 
     # Сніг/дощ
@@ -101,9 +114,9 @@ def day_metrics(h: Hourly, day: date, cfg: dict) -> dict | None:
     m["snow_36h_cm"] = _mean_mid_top(h, "snowfall", s0 - 36 * H, s0)
     m["snow_48h_cm"] = _mean_mid_top(h, "snowfall", s1 - 48 * H, s1)
     m["snow_day_cm"] = h.acc("mid", "snowfall", d0, d0 + 24 * H)
-    m["rain_fresh_mm"] = h.acc("mid", "rain", s0 - 24 * H, s1)
-    m["rain_ski_mm"] = h.acc("mid", "rain", s0, s1)
-    m["rain_day_mm"] = h.acc("mid", "rain", d0, d0 + 24 * H)
+    m["rain_fresh_mm"] = h.acc("mid", RAIN, s0 - 24 * H, s1)
+    m["rain_ski_mm"] = h.acc("mid", RAIN, s0, s1)
+    m["rain_day_mm"] = h.acc("mid", RAIN, d0, d0 + 24 * H)
     m["precip_day_mm"] = h.acc("mid", "precipitation", d0, d0 + 24 * H)
     if m["fresh_cm"] is None:
         m["missing"].append("сніг")
@@ -121,7 +134,7 @@ def day_metrics(h: Hourly, day: date, cfg: dict) -> dict | None:
     # Вітер / холод (лижний час)
     m["gust_max_kmh"] = vmax(h.values("mid", "wind_gusts_10m", s0, s1) + h.values("top", "wind_gusts_10m", s0, s1))
     m["wind_max_kmh"] = vmax(h.values("mid", "wind_speed_10m", s0, s1) + h.values("top", "wind_speed_10m", s0, s1))
-    m["wind_dir"] = mean(h.values("top", "wind_direction_10m", s0, s1))
+    m["wind_dir"] = circular_mean(h.values("top", "wind_direction_10m", s0, s1))
     m["apparent_min_c"] = vmin(h.values("top", "apparent_temperature", s0, s1))
     if m["gust_max_kmh"] is None:
         m["missing"].append("пориви")
@@ -153,7 +166,7 @@ def day_metrics(h: Hourly, day: date, cfg: dict) -> dict | None:
     cr = th["crust"]
     lb0 = s0 - timedelta(hours=cr["lookback_h"])
     thaw_t = [t for t, v in h.pairs("mid", "temperature_2m", lb0, s0) if v is not None and v > cr["thaw_temp_c"]]
-    thaw_t += [t for t, v in h.pairs("mid", "rain", lb0, s0) if v is not None and v >= cr["rain_mm_h"]]
+    thaw_t += [t for t, v in h.pairs("mid", RAIN, lb0, s0, include_start=False) if v is not None and v >= cr["rain_mm_h"]]
     m["crust"] = False
     if thaw_t:
         last = max(thaw_t)
@@ -175,7 +188,7 @@ def day_metrics(h: Hourly, day: date, cfg: dict) -> dict | None:
     t_low = vmin(h.values("mid", "temperature_2m", w0, s1))
     m["warming_c"] = None if t_recent is None or t_low is None else t_recent - t_low
     m["warming_to_c"] = t_recent
-    m["rain_48h_mm"] = h.acc("mid", "rain", w0, s1)
+    m["rain_48h_mm"] = h.acc("mid", RAIN, w0, s1)
     m["avalanche"] = avalanche_level(m, av)
     return m
 
@@ -198,7 +211,9 @@ def avalanche_level(m: dict, av: dict) -> dict:
             reasons.append(f"вітер до {g:.0f} км/год переносить сніг (вітрові дошки)")
         warm = m.get("warming_c")
         rain = m.get("rain_48h_mm") or 0.0
-        warm_hit = warm is not None and warm >= av["warming_delta_c"] and (m.get("warming_to_c") or -99) > av.get("warming_to_c", -1)
+        wt = m.get("warming_to_c")
+        warm_hit = (warm is not None and wt is not None
+                    and warm >= av["warming_delta_c"] and wt > av.get("warming_to_c", -1))
         if warm_hit or rain >= av["rain_mm"]:
             level += 1
             reasons.append("дощ на свіжий сніг" if rain >= av["rain_mm"] else f"різке потепління на {warm:.0f}°")

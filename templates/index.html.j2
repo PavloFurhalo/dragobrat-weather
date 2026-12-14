@@ -35,10 +35,10 @@
   <div class="cards">
   {% for day in d.days %}
     {% set m = day.metrics %}
-    <article class="card lbl-{{ day.label_key }}{% if day.date == d.verdict.best_date %} best{% endif %}">
+    <article class="card lbl-{{ day.label_key }}{% if day.date == d.verdict.best_date %} best{% endif %}" data-date="{{ day.date }}">
       <header class="card-h">
         <div>
-          <h3>{{ day.title }}{% if day.index == 0 %} · сьогодні{% endif %}{% if day.date in watched %} · 👀{% endif %}</h3>
+          <h3>{{ day.title }}<span class="today-tag"{% if day.index != 0 %} hidden{% endif %}> · сьогодні</span>{% if day.date in watched %} · 👀{% endif %}</h3>
           <p class="sky">{{ day.icon }} {{ day.sky }}</p>
         </div>
         <div class="score">
@@ -104,8 +104,8 @@
     <thead><tr><th class="sticky">Час</th><th></th><th>T {{ d.elevations.mid }}</th><th>T {{ d.elevations.top }}</th><th>Відчув.</th><th>Сніг, см</th><th>Дощ, мм</th><th>Хмари</th><th>Низькі</th><th>Вітер</th><th>Пориви</th><th>Напр.</th><th>Видим., км</th><th>Ізотерма, м</th></tr></thead>
     <tbody>
     {% for r in d.hourly72 %}
-      {% if r.hour == '00' or loop.first %}<tr class="dayrow"><td class="sticky" colspan="14">{{ r.day }}</td></tr>{% endif %}
-      <tr class="{% if r.gust is not none and r.gust > 60 %}warn2{% elif r.gust is not none and r.gust > 40 %}warn1{% endif %}">
+      {% if r.hour == '00' or loop.first %}<tr class="dayrow" data-day="{{ r.t[:10] }}"><td class="sticky" colspan="14">{{ r.day }}</td></tr>{% endif %}
+      <tr data-t="{{ r.t }}" class="{% if r.gust is not none and r.gust > 60 %}warn2{% elif r.gust is not none and r.gust > 40 %}warn1{% endif %}">
         <td class="sticky">{{ r.hour }}:00</td><td title="{{ r.sky }}">{{ r.icon }}</td>
         <td>{{ r.t_mid | temp }}</td><td>{{ r.t_top | temp }}</td><td>{{ r.feel_top | temp }}</td>
         <td class="{% if r.snow and r.snow >= 0.5 %}hl{% endif %}">{{ r.snow | num(1) if r.snow else '' }}</td>

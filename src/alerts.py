@@ -140,9 +140,11 @@ def build_alerts(analysis: dict, state: dict, cfg: dict, now: datetime) -> list[
     prev_days = state.get("prev_days", {})
     th = cfg["thresholds"]
     out: list[Alert] = []
+    # Сьогодні після закриття схилів уже не актуальне для «їхати»
+    live = [d for d in days if not d.get("past_ski")]
 
     # 1. ТОП / BLUEBIRD у найближчі N днів
-    for d in days:
+    for d in live:
         if d["index"] >= ac["top_days_ahead"]:
             break
         flags = sorted(({"top"} if d["label_key"] == "top" else set()) | ({"bluebird"} if d["bluebird"] else set()))
@@ -158,13 +160,13 @@ def build_alerts(analysis: dict, state: dict, cfg: dict, now: datetime) -> list[
         else:
             head = f"🏂 <b>ТОП-день — {day_name(dd)} {fmt_date(dd)}</b>"
         pd_ = prev_days.get(d["date"])
-        if pd_ and pd_.get("label") != d["label"] and not prev:
+        if pd_ and pd_.get("label") != d["label"] and d["overall"] > pd_.get("overall", 99) and not prev:
             head += f"\n⬆️ Піднявся: {esc(pd_['label'])} {pd_['overall']:.1f} → {esc(d['label'])} {d['overall']:.1f}"
         text = "\n".join([head, "", _day_line(d), *_day_details(d)])
         out.append(Alert(key, "top", text, {"flags": flags, "overall": d["overall"]}, chart=True, highlight=d["date"]))
 
     # 2. Дати поїздки (watched_dates)
-    by_date = {d["date"]: d for d in days}
+    by_date = {d["date"]: d for d in live}
     for ds in cfg.get("watched_dates", []):
         d = by_date.get(ds)
         if not d:
@@ -204,7 +206,7 @@ def build_alerts(analysis: dict, state: dict, cfg: dict, now: datetime) -> list[
 
     # 4. Штормовий вітер (підйомники можуть стояти)
     stop = th["wind"]["gust_stop_kmh"]
-    for d in days:
+    for d in live:
         if d["index"] >= ac["wind_days_ahead"]:
             break
         g = d["metrics"].get("gust_max_kmh")
@@ -240,14 +242,14 @@ def build_alerts(analysis: dict, state: dict, cfg: dict, now: datetime) -> list[
     nc = cfg.get("notifications", {})
     dkey = f"digest:{now.date().isoformat()}"
     if nc.get("daily_digest") and now.hour >= int(nc.get("digest_hour", 18)) and dkey not in sent and days:
-        top3 = sorted(days, key=lambda d: (-d["overall"], d["index"]))[:3]
+        top3 = sorted(live, key=lambda d: (-d["overall"], d["index"]))[:3]
         v = analysis.get("verdict", {})
         lines = ["🗓 <b>Драгобрат: дайджест на 10 днів</b>", "", esc(v.get("text", "")), "", "Топ-3 дні:"]
         lines += [f"{i}. {_day_line(d)}" for i, d in enumerate(top3, 1)]
         for ds in cfg.get("watched_dates", []):
             if ds in by_date:
                 lines.append(f"👀 Твоя дата: {_day_line(by_date[ds])}")
-        if days[0]["metrics"].get("thaw"):
+        if days[0]["metrics"].get("thaw") and not days[0].get("past_ski"):
             lines.append("💧 Зараз відлига — обережно з настом")
         out.append(Alert(dkey, "digest", "\n".join(lines), {}, chart=True))
 

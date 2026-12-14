@@ -1,0 +1,172 @@
+# Зафіксована копія конфігу для тестів. Зміни в головному config.yaml не ламають тести.
+# ─────────────────────────────────────────────────────────────
+#  Драгобрат Погода — налаштування
+#  Міняйте значення тут — код чіпати не треба.
+# ─────────────────────────────────────────────────────────────
+
+location:
+  name: "Драгобрат"
+  latitude: 48.25
+  longitude: 24.24
+  timezone: "Europe/Kyiv"
+
+# Три висоти (метри). Open-Meteo перераховує температуру під кожну висоту.
+elevations:
+  low: 1300   # низ
+  mid: 1500   # середина
+  top: 1700   # верх
+
+# Адреса сайту для посилань у Telegram. Порожньо = визначити автоматично
+# з назви репозиторію на GitHub (https://<user>.github.io/<repo>/).
+site_url: ""
+
+# Дати поїздки, за якими стежимо окремо (формат РРРР-ММ-ДД). Можна порожній список: []
+watched_dates: []
+#  - "2026-12-27"
+#  - "2026-12-28"
+
+forecast:
+  days: 10          # горизонт прогнозу (сьогодні + 9 днів)
+  past_days: 3      # скільки днів історії підтягувати (відлига, дощ, сніг перед поїздкою)
+  # Детерміністичні моделі (назви — як у документації Open-Meteo Forecast API).
+  models:
+    ecmwf_ifs: "ECMWF IFS"            # 9 км, ~15 днів
+    dwd_icon_seamless: "DWD ICON"     # ~7.5 днів для цієї точки
+    ncep_gfs_seamless: "NOAA GFS"     # 16 днів
+    ukmo_seamless: "UK Met Office"    # ~7 днів
+  # Ансамблі для оцінки впевненості (Open-Meteo Ensemble API).
+  ensemble_models:
+    ecmwf_ifs025_ensemble: "ECMWF ENS"
+    ncep_gefs025: "NOAA GEFS"
+  request_timeout_s: 40
+  retries: 4            # спроб на запит
+  backoff_s: 3          # базова пауза між спробами (росте вдвічі)
+
+# Лижний час (години за Києвом)
+ski_hours:
+  start: 9
+  end: 16
+
+thresholds:
+  labels:            # загальна оцінка → мітка
+    top: 8.0         # ≥ 8   «ТОП»
+    ok: 6.0          # 6–7.9 «Норм»
+    meh: 4.0         # 4–5.9 «Так собі», нижче — «Не їдь»
+  weights:
+    powder: 0.4
+    sun: 0.3
+    safety: 0.3
+  safety_cap:        # якщо безпека < below — загальна не більше max_overall
+    below: 4.0
+    max_overall: 4.0
+
+  powder:
+    # см свіжого снігу → бали (лінійна інтерполяція між точками)
+    curve: [[0, 0], [5, 4], [10, 7], [20, 10]]
+    wet_snow_temp_c: 0.0        # сніг при T на середині вище цього — мокрий
+    wet_snow_min_cm_h: 0.2      # мінімальна інтенсивність снігу, щоб рахувати годину снігопаду
+    wet_snow_penalty: 2.0
+    rain_mm: 0.5                # дощ за вікно свіжого снігу, щоб дати штраф
+    rain_penalty: 3.0
+  crust:                        # прапорець НАСТ/ЛІД
+    lookback_h: 72
+    thaw_temp_c: 1.0            # max на середині вище цього = підтало
+    rain_mm_h: 0.3              # або дощ ≥ цього за годину
+    frost_temp_c: -1.0          # ...а потім мороз нижче цього
+    powder_cap: 3.0             # пухляк не більше цього...
+    fresh_override_cm: 10       # ...якщо свіжого снігу менше цього
+
+  sun:
+    low_cloud_weight: 0.5       # частка низької хмарності у «ефективній» хмарності
+    fog_visibility_m: 1000      # видимість нижче — туман, мінус 3
+    haze_visibility_m: 5000     # видимість нижче — серпанок, мінус 1
+
+  wind:
+    gust_warn_kmh: 40           # пориви вище — штраф
+    gust_stop_kmh: 60           # вище — «підйомники ймовірно стоять» (безпека 0–2)
+    gust_extreme_kmh: 80        # тут безпека падає до 0
+
+  cold:
+    apparent_warn_c: -25        # «відчувається як» нижче — штраф
+    apparent_severe_c: -30
+    warn_penalty: 2.0
+    severe_penalty: 4.0
+
+  rain_ski_mm: 0.5              # дощ у лижний час — штраф безпеці/комфорту
+  rain_ski_penalty: 3.0
+  avalanche_penalty: [0, 1, 2, 4]   # штраф безпеці за рівнями: низький/помірний/значний/високий
+
+  bluebird:
+    snow_36h_cm: 10
+    cloud_max_pct: 30
+    gust_max_kmh: 30
+    mid_tmax_c: -2
+
+  thaw:
+    top_tmax_c: 1.0             # max на верху вище цього = відлига
+    # Нульова ізотерма вище за верх теж = відлига, але лише в години, коли на верху
+    # не холодніше за це значення. Захист від інверсій (тепле повітря над горами
+    # при морозі на схилі), інакше ICON/GFS дають хибну «відлигу».
+    fl_requires_top_temp_c: -1.0
+    lapse_rate_c_per_km: 6.5    # для оцінки нульової ізотерми, коли моделі її не дають
+
+  avalanche:
+    moderate_snow_48h_cm: 10    # ≥ → помірний
+    considerable_snow_48h_cm: 20  # ≥ → значний
+    high_snow_48h_cm: 40        # ≥ → високий
+    wind_kmh: 40                # пориви під час/після снігопаду → +1 рівень (вітрові дошки)
+    min_fresh_for_bumps_cm: 5   # вітер/потепління рахуємо, лише якщо є свіжий сніг
+    warming_delta_c: 6          # різке потепління за 48 год → +1 рівень...
+    warming_to_c: -1            # ...якщо при цьому температура піднялась вище цього
+    rain_mm: 0.5                # дощ на свіжий сніг → +1 рівень
+
+  confidence:
+    high_days: 3                # дні 1–3 — база «висока»
+    medium_days: 6              # дні 4–6 — «середня», далі — «низька»
+    snow_spread_cm: 6           # розкид моделей по снігу більше → мінус
+    cloud_spread_pct: 40
+    temp_spread_c: 4
+    ens_snow_width_cm: 10       # ширина ансамблю P10–P90 по снігу більше → мінус
+    ens_cloud_width_pct: 60
+    min_models: 2
+
+alerts:
+  top_days_ahead: 7             # шукати ТОП/BLUEBIRD у найближчі N днів
+  watched_score_change: 2.0     # зміна оцінки для watched_dates
+  thaw_days_ahead: 5
+  wind_days_ahead: 7
+  big_snow_48h_cm: 20
+  big_snow_days_ahead: 7
+  max_messages_per_run: 6       # захист від спаму
+
+notifications:
+  daily_digest: true
+  digest_hour: 18               # дайджест — у перший запуск після цієї години
+  quiet_hours:
+    start: "23:00"
+    end: "07:30"
+
+# Корисні посилання на сайті
+links:
+  # Перевірено 14.12.2026. Офіційного сайту курорту з камерами немає — камери на агрегаторі SNIH.INFO.
+  webcams:
+    - { title: "Усі камери Драгобрату (SNIH.INFO)", url: "https://snih.info/uk/drahobrat" }
+    - { title: "Готель «Пік»", url: "https://snih.info/uk/drahobrat/172" }
+    - { title: "ГК «Драгобрат» — траса ВЛ1000", url: "https://snih.info/uk/drahobrat/1" }
+    - { title: "СТК «Оаза» — витяги і схили", url: "https://snih.info/uk/drahobrat/14" }
+    - { title: "Витяг «Карпатська чайка»", url: "https://snih.info/uk/drahobrat/32" }
+    - { title: "Готель «Міленіум» / Допельмайр", url: "https://snih.info/uk/drahobrat/150" }
+  warnings:
+    - { title: "Закарпатський ЦГМ — сніголавинна ситуація", url: "http://gmc.uzhgorod.ua/lavina.php", note: "регіональні лавинні попередження і висота снігу на Драгобраті" }
+    - { title: "Закарпатський ЦГМ — штормові попередження", url: "http://gmc.uzhgorod.ua/mstorm.php" }
+    - { title: "Укргідрометцентр — сніголавинні попередження в Карпатах", url: "https://www.meteo.gov.ua/ua/Sniholavinni-poperedzhennya" }
+    - { title: "Укргідрометцентр — метеорологічні попередження", url: "https://www.meteo.gov.ua/ua/Meteorolohichni-poperedzhennya" }
+    - { title: "ГУ ДСНС у Закарпатській області", url: "https://zk.dsns.gov.ua/" }
+    - { title: "ДСНС України", url: "https://dsns.gov.ua/" }
+    - { title: "Реєстрація туристичної групи в ДСНС Закарпаття (форма)", url: "https://docs.google.com/forms/d/e/1FAIpQLSckYB9ac9zqItMQ1MIGJWKiLfkC6bq0u0--HJ1vPSi2HXrSTw/viewform", note: "перед виходом поза траси" }
+    - { title: "Застосунок «112 Екстрений» (дзвінок через Wi-Fi)", url: "https://mvs.gov.ua/112/" }
+  emergency:
+    - { number: "112", title: "Єдиний номер екстрених служб" }
+    - { number: "101", title: "ДСНС (рятувальники)" }
+    - { number: "103", title: "Швидка допомога" }
+    - { number: "102", title: "Поліція" }

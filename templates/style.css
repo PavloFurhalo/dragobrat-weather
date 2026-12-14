@@ -47,6 +47,7 @@ small { color: var(--ink-2); }
   background: var(--surface); border: 1px solid var(--line); border-left: 5px solid var(--lbl, var(--line));
   border-radius: 12px; padding: 12px 12px 8px;
 }
+.card.past { opacity: .5; }
 .card.best { box-shadow: 0 0 0 2px var(--lbl) inset, 0 0 24px -8px var(--lbl); }
 .lbl-top { --lbl: var(--top); } .lbl-ok { --lbl: var(--ok); } .lbl-meh { --lbl: var(--meh); } .lbl-bad { --lbl: var(--bad); }
 .card-h { display: flex; justify-content: space-between; gap: 8px; align-items: flex-start; }

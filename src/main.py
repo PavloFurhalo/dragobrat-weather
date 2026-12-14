@@ -144,9 +144,11 @@ def run(args) -> int:
         pending = al.build_alerts(data, state, cfg, now)
 
     limit = int(cfg["alerts"].get("max_messages_per_run", 6))
-    if len(pending) > limit:
-        log.warning("Алертів %d, ліміт %d — решту відкладено на наступний запуск", len(pending), limit)
-        pending = pending[:limit]
+    digest = [a for a in pending if a.kind == "digest"]       # дайджест не витісняється лімітом
+    rest = [a for a in pending if a.kind != "digest"]
+    if len(rest) > limit:
+        log.warning("Алертів %d, ліміт %d — решту відкладено на наступний запуск", len(rest), limit)
+    pending = rest[:limit] + digest
 
     if dry:
         print_dry(pending, data, now, quiet, url, png_dir)

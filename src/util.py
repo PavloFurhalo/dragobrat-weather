@@ -188,6 +188,15 @@ def percentile(values: Iterable, p: float) -> float | None:
     return v[lo] + (v[hi] - v[lo]) * (k - lo)
 
 
+def circular_mean(values: Iterable) -> float | None:
+    v = clean(values)
+    if not v:
+        return None
+    s = sum(math.sin(math.radians(x)) for x in v)
+    c = sum(math.cos(math.radians(x)) for x in v)
+    return (math.degrees(math.atan2(s, c)) + 360) % 360
+
+
 def clamp(x: float, lo: float = 0.0, hi: float = 10.0) -> float:
     return max(lo, min(hi, x))
 

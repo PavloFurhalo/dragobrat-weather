@@ -3,15 +3,39 @@
   "use strict";
   var raw = JSON.parse(document.getElementById("chart-data").textContent);
 
-  // ── Перевірка свіжості: якщо дані старші за 10 год — показати попередження ──
+  // ── Перевірка свіжості: найбільша пауза між запусками ~12 год (+ затримки cron),
+  //    тож попереджаємо, лише якщо даним понад 15 год ──
   var gen = raw.generated_at_utc ? new Date(raw.generated_at_utc) : null;
   var serverStale = document.querySelector(".stale:not(#stale-js)");
-  if (gen && !serverStale && (Date.now() - gen.getTime()) / 36e5 > 10) {
+  if (gen && !serverStale && (Date.now() - gen.getTime()) / 36e5 > 15) {
     var el = document.getElementById("stale-js");
     el.textContent = "⚠️ Дані застаріли, оновлено: " +
       gen.toLocaleString("uk-UA", { timeZone: "Europe/Kyiv", day: "2-digit", month: "2-digit", hour: "2-digit", minute: "2-digit" });
     el.hidden = false;
   }
+
+  // ── «Сьогодні» і «зараз» за київським часом у момент перегляду, а не генерації ──
+  var kyivNow = new Intl.DateTimeFormat("sv-SE", { timeZone: "Europe/Kyiv", year: "numeric", month: "2-digit",
+    day: "2-digit", hour: "2-digit", minute: "2-digit", hour12: false }).format(new Date()).replace(" ", "T");
+  var todayIso = kyivNow.slice(0, 10);
+  var hourKey = kyivNow.slice(0, 13);
+  document.querySelectorAll(".card[data-date]").forEach(function (c) {
+    var dd = c.getAttribute("data-date");
+    var tag = c.querySelector(".today-tag");
+    if (tag) tag.hidden = dd !== todayIso;
+    if (dd < todayIso) c.classList.add("past");
+  });
+  // погодинна таблиця: ховаємо години, що вже минули
+  document.querySelectorAll("tr[data-t]").forEach(function (r) {
+    if (r.getAttribute("data-t").slice(0, 13) < hourKey) r.hidden = true;
+  });
+  document.querySelectorAll("tr.dayrow[data-day]").forEach(function (r) {
+    if (r.getAttribute("data-day") < todayIso) {
+      var n = r.nextElementSibling, anyVisible = false;
+      while (n && !n.classList.contains("dayrow")) { if (!n.hidden) anyVisible = true; n = n.nextElementSibling; }
+      r.hidden = !anyVisible;
+    }
+  });
 
   if (!window.Chart || !raw.charts || !raw.charts.hourly) return;
 
@@ -45,10 +69,8 @@
   var narrow = window.innerWidth < 600;
   var dayStep = narrow ? 2 : 1;
   var nowIdx = -1;
-  if (raw.generated_at) {
-    var key = raw.generated_at.slice(0, 13);
-    for (var i = 0; i < T.length; i++) if (T[i].slice(0, 13) <= key) nowIdx = i;
-  }
+  for (var i = 0; i < T.length; i++) if (T[i].slice(0, 13) <= hourKey) nowIdx = i;
+  if (nowIdx === T.length - 1 && T[T.length - 1].slice(0, 13) < hourKey) nowIdx = -1;  // поза графіком
 
   // Вертикальна лінія «зараз» / «сьогодні»
   var nowLine = {
@@ -162,7 +184,7 @@
         scales: { x: dayX, y: yOpts || { beginAtZero: true } },
         datasets: { bar: { borderRadius: 4, borderSkipped: "start", categoryPercentage: 0.8, barPercentage: 0.9 } },
         plugins: {
-          nowLine: { index: D.today_index, offset: true, text: "сьогодні →" },
+          nowLine: { index: D.dates.indexOf(todayIso), offset: true, text: "сьогодні →" },
           tooltip: { callbacks: { label: function (c) { return c.dataset.label + ": " + fmt(c.parsed.y, unit); } } }
         }
       }
