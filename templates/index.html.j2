@@ -1,0 +1,191 @@
+<!DOCTYPE html>
+<html lang="uk">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Драгобрат Погода — прогноз для катання</title>
+<meta name="description" content="Гірський прогноз для сноуборду на Драгобраті: свіжий сніг, сонце, вітер, лавинний індикатор.">
+<meta name="theme-color" content="#0b1118">
+<link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><text y='.9em' font-size='90'>🏔</text></svg>">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<header class="hero">
+  <div class="wrap">
+    <p class="eyebrow">🏔 Драгобрат · {{ d.elevations.low }}–{{ d.elevations.top }} м · лижний час {{ '%02d' % d.ski_hours.start }}:00–{{ '%02d' % d.ski_hours.end }}:00</p>
+    <h1 class="verdict">{{ d.verdict.text }}</h1>
+    <p class="meta">
+      Оновлено: <b>{{ d.generated_at | dt }}</b>
+      {% if d.verdict.get('confidence') %} · впевненість щодо найкращого дня: <b>{{ d.verdict.confidence }}</b>{% endif %}
+    </p>
+    {% if d.stale %}
+    <p class="stale" role="alert">⚠️ Дані застаріли, оновлено: {{ d.generated_at | dt }}. {{ d.get('stale_reason', '') }}</p>
+    {% endif %}
+    <p class="stale" id="stale-js" hidden role="alert"></p>
+    <nav class="tabs">
+      <a href="#days">Дні</a><a href="#charts">Графіки</a><a href="#hourly">72 год</a><a href="#past">Минулі дні</a><a href="#safety">Безпека</a><a href="#cams">Камери</a>
+    </nav>
+  </div>
+</header>
+
+<main class="wrap">
+
+<section id="days">
+  <h2>Прогноз на {{ d.days | length }} днів</h2>
+  <div class="cards">
+  {% for day in d.days %}
+    {% set m = day.metrics %}
+    <article class="card lbl-{{ day.label_key }}{% if day.date == d.verdict.best_date %} best{% endif %}">
+      <header class="card-h">
+        <div>
+          <h3>{{ day.title }}{% if day.index == 0 %} · сьогодні{% endif %}{% if day.date in watched %} · 👀{% endif %}</h3>
+          <p class="sky">{{ day.icon }} {{ day.sky }}</p>
+        </div>
+        <div class="score">
+          <span class="badge">{{ day.label }}</span>
+          <span class="big">{{ '%.1f' % day.overall }}</span>
+        </div>
+      </header>
+      {% if day.flags %}
+      <p class="flags">{% for f in day.flags %}<span class="flag f-{{ f.code }}">{{ f.icon }} {{ f.text }}</span>{% endfor %}</p>
+      {% endif %}
+      <div class="subs">
+        {% for key, name in [('powder', 'Пухляк'), ('sun', 'Сонце'), ('safety', 'Безпека')] %}
+        <div class="sub"><span>{{ name }}</span><span class="bar"><i style="width: {{ (day[key] * 10) | round(0) }}%"></i></span><b>{{ '%.0f' % day[key] }}</b></div>
+        {% endfor %}
+      </div>
+      <dl class="facts">
+        <div><dt>❄️ Свіжий сніг</dt><dd>{{ m.fresh_cm | num(0, ' см') }}{% if day.ensemble and day.ensemble.get('snow_p90') is not none %} <small>(ансамбль {{ day.ensemble.snow_p10 | num(0) }}–{{ day.ensemble.snow_p90 | num(0) }})</small>{% endif %}</dd></div>
+        <div><dt>☀️ Сонце</dt><dd>{{ m.sun_h | num(1, ' год') }} · хмар {{ m.cloud_pct | pct }}</dd></div>
+        <div><dt>💨 Пориви</dt><dd>{{ m.gust_max_kmh | num(0, ' км/год') }} <small>{{ day.wind_dir }}</small></dd></div>
+        <div><dt>🥶 Відчув. (верх)</dt><dd>{{ m.apparent_min_c | temp }}</dd></div>
+      </dl>
+      <table class="temps" aria-label="Температура на висотах">
+        <tr><th>{{ d.elevations.top }} м</th><td>{{ m.tmin_top | temp }} … {{ m.tmax_top | temp }}</td></tr>
+        <tr><th>{{ d.elevations.mid }} м</th><td>{{ m.tmin_mid | temp }} … {{ m.tmax_mid | temp }}</td></tr>
+        <tr><th>{{ d.elevations.low }} м</th><td>{{ m.tmin_low | temp }} … {{ m.tmax_low | temp }}</td></tr>
+      </table>
+      <p class="conf conf-{{ day.confidence.level }}">📊 Впевненість: <b>{{ day.confidence.text }}</b>{% if day.sunrise %} · 🌅 {{ day.sunrise }} · 🌇 {{ day.sunset }}{% endif %}</p>
+      <details>
+        <summary>Чому така оцінка</summary>
+        <ul class="why">
+          <li><b>Пухляк {{ '%.1f' % day.powder }}:</b> {{ day.why.powder | join('; ') }}</li>
+          <li><b>Сонце {{ '%.1f' % day.sun }}:</b> {{ day.why.sun | join('; ') }}</li>
+          <li><b>Безпека {{ '%.1f' % day.safety }}:</b> {{ day.why.safety | join('; ') }}</li>
+          <li><b>Лавинний індикатор:</b> {{ m.avalanche.name }} ({{ m.avalanche.reasons | join('; ') }})</li>
+          <li><b>Впевненість:</b> {{ day.confidence.reasons | join('; ') }}</li>
+          {% if day.per_model %}
+          <li><b>Моделі:</b> {% for name, pm in day.per_model.items() %}{{ d.models.get(name, name) }} {{ '%.1f' % pm.overall }}{% if pm.fresh_cm is not none %} ({{ pm.fresh_cm | num(0) }} см){% endif %}{% if not loop.last %}, {% endif %}{% endfor %}</li>
+          {% endif %}
+        </ul>
+      </details>
+    </article>
+  {% endfor %}
+  </div>
+</section>
+
+<section id="charts">
+  <h2>Графіки</h2>
+  <noscript><p class="note">Графіки потребують JavaScript.</p></noscript>
+  <figure class="chart"><figcaption>Температура на трьох висотах, °C</figcaption><div class="cv"><canvas id="c-temp" role="img" aria-label="Графік температури на трьох висотах"></canvas></div></figure>
+  <figure class="chart"><figcaption>Нульова ізотерма, м (вище лінії «верх {{ d.elevations.top }} м» — тане навіть на вершині){% if d.freezing_level_estimated %} · частково оцінка з температури{% endif %}</figcaption><div class="cv short"><canvas id="c-fl" role="img" aria-label="Графік висоти нульової ізотерми"></canvas></div></figure>
+  <figure class="chart"><figcaption>Сніг по днях за моделями (на {{ d.elevations.mid }} м), см</figcaption><div class="cv"><canvas id="c-snow" role="img" aria-label="Сніг по днях за моделями"></canvas></div></figure>
+  <figure class="chart"><figcaption>Пориви вітру, км/год (поріг 40 — некомфортно, 60 — підйомники можуть стояти)</figcaption><div class="cv"><canvas id="c-wind" role="img" aria-label="Графік поривів вітру"></canvas></div></figure>
+  <figure class="chart"><figcaption>Хмарність, % (загальна і низька — низька ховає схили)</figcaption><div class="cv short"><canvas id="c-cloud" role="img" aria-label="Графік хмарності"></canvas></div></figure>
+  <figure class="chart"><figcaption>Сонце в лижний час, годин</figcaption><div class="cv short"><canvas id="c-sun" role="img" aria-label="Години сонця по днях"></canvas></div></figure>
+  <figure class="chart" id="fig-depth"><figcaption>Висота снігового покриву за моделями (на {{ d.elevations.mid }} м), см — модельна оцінка</figcaption><div class="cv short"><canvas id="c-depth" role="img" aria-label="Висота снігового покриву"></canvas></div></figure>
+</section>
+
+<section id="hourly">
+  <h2>Погодинно на 72 години</h2>
+  <p class="note">Температура на {{ d.elevations.mid }} і {{ d.elevations.top }} м, вітер і пориви — на верху. Вітер на всіх висотах моделі дають однаковий. Гортай таблицю вбік →</p>
+  <div class="scroll">
+  <table class="hourly">
+    <thead><tr><th class="sticky">Час</th><th></th><th>T {{ d.elevations.mid }}</th><th>T {{ d.elevations.top }}</th><th>Відчув.</th><th>Сніг, см</th><th>Дощ, мм</th><th>Хмари</th><th>Низькі</th><th>Вітер</th><th>Пориви</th><th>Напр.</th><th>Видим., км</th><th>Ізотерма, м</th></tr></thead>
+    <tbody>
+    {% for r in d.hourly72 %}
+      {% if r.hour == '00' or loop.first %}<tr class="dayrow"><td class="sticky" colspan="14">{{ r.day }}</td></tr>{% endif %}
+      <tr class="{% if r.gust is not none and r.gust > 60 %}warn2{% elif r.gust is not none and r.gust > 40 %}warn1{% endif %}">
+        <td class="sticky">{{ r.hour }}:00</td><td title="{{ r.sky }}">{{ r.icon }}</td>
+        <td>{{ r.t_mid | temp }}</td><td>{{ r.t_top | temp }}</td><td>{{ r.feel_top | temp }}</td>
+        <td class="{% if r.snow and r.snow >= 0.5 %}hl{% endif %}">{{ r.snow | num(1) if r.snow else '' }}</td>
+        <td class="{% if r.rain and r.rain >= 0.2 %}hl-rain{% endif %}">{{ r.rain | num(1) if r.rain else '' }}</td>
+        <td>{{ r.cloud | pct }}</td><td>{{ r.cloud_low | pct }}</td>
+        <td>{{ r.wind | num(0) }}</td><td>{{ r.gust | num(0) }}</td><td>{{ r.dir }}</td>
+        <td>{{ r.vis | num(1) }}</td><td>{{ r.fl | num(0) }}</td>
+      </tr>
+    {% endfor %}
+    </tbody>
+  </table>
+  </div>
+</section>
+
+<section id="past">
+  <h2>Що було останні {{ d.past | length }} дні</h2>
+  <ul class="past-sum">{% for line in d.past_summary %}<li>{{ line }}</li>{% endfor %}</ul>
+  <div class="scroll">
+  <table class="past">
+    <thead><tr><th>День</th><th>Сніг, см</th><th>Дощ, мм</th><th>T {{ d.elevations.mid }} м</th><th>Max {{ d.elevations.top }} м</th><th></th></tr></thead>
+    <tbody>
+    {% for p in d.past %}
+      <tr><td>{{ p.title }}</td><td>{{ p.snow_cm | num(0) }}</td><td>{{ p.rain_mm | num(1) }}</td><td>{{ p.tmin_mid | temp }} … {{ p.tmax_mid | temp }}</td><td>{{ p.tmax_top | temp }}</td><td>{% if p.thaw %}💧 відлига{% endif %}</td></tr>
+    {% endfor %}
+    </tbody>
+  </table>
+  </div>
+</section>
+
+<section id="safety">
+  <h2>Безпека</h2>
+  <div class="safety-box">
+    <h3>Лавинний індикатор (грубий)</h3>
+    <ul class="av-days">
+    {% for day in d.days[:5] %}
+      <li class="av av-{{ day.metrics.avalanche.level }}"><b>{{ day.title }}:</b> {{ day.metrics.avalanche.name }} <small>— {{ day.metrics.avalanche.reasons | join('; ') }}</small></li>
+    {% endfor %}
+    </ul>
+    <p class="note"><b>Це не офіційний лавинний бюлетень.</b> Індикатор рахується автоматично з прогнозу:
+      сніг за 48 год ≥ 20 см → значний, ≥ 40 см → високий; сильний вітер під час або після снігопаду (вітрові дошки)
+      або різке потепління чи дощ на свіжий сніг → на рівень вище. Перед виходом поза трасу завжди перевіряй
+      офіційні попередження нижче, бери лавинне спорядження (датчик, лопата, щуп) і не катайся сам.</p>
+    <h3>Офіційні попередження</h3>
+    <ul class="links">
+    {% for l in links.get('warnings', []) %}
+      <li><a href="{{ l.url }}" target="_blank" rel="noopener">{{ l.title }}</a>{% if l.get('note') %} <small>— {{ l.note }}</small>{% endif %}</li>
+    {% endfor %}
+    </ul>
+    <h3>Екстрені служби</h3>
+    <ul class="phones">
+    {% for e in links.get('emergency', []) %}
+      <li><a href="tel:{{ e.number }}">{{ e.number }}</a> {{ e.title }}</li>
+    {% endfor %}
+    </ul>
+    <p class="note">Гірських рятувальників ДСНС викликають через 112 або 101.</p>
+  </div>
+</section>
+
+<section id="cams">
+  <h2>Вебкамери Драгобрату</h2>
+  <ul class="links">
+  {% for l in links.get('webcams', []) %}
+    <li><a href="{{ l.url }}" target="_blank" rel="noopener">{{ l.title }}</a></li>
+  {% endfor %}
+  </ul>
+  <p class="note">Камери належать готелям і підйомникам; увечері й при відключеннях світла частина з них не працює.</p>
+</section>
+
+</main>
+
+<footer class="wrap foot">
+  <p>Дані: <a href="https://open-meteo.com/" target="_blank" rel="noopener">Open-Meteo.com</a> (CC BY 4.0).
+    Моделі: {{ d.models.values() | join(', ') }}{% if d.ensemble_models %}; ансамблі: {{ d.ensemble_models | join(', ') }}{% endif %}.
+    {% if d.failed_models %}Цього разу недоступні: {{ d.failed_models.keys() | join(', ') }}.{% endif %}</p>
+  <p>Оцінки — середнє доступних моделей, температура перерахована на висоти {{ d.elevations.low }}/{{ d.elevations.mid }}/{{ d.elevations.top }} м.
+    Гірський прогноз змінюється швидко — перевіряй перед виїздом і дивись на камери.</p>
+</footer>
+
+<script id="chart-data" type="application/json">{{ charts_json | safe }}</script>
+<script src="{{ chartjs.src }}" integrity="{{ chartjs.integrity }}" crossorigin="anonymous" defer></script>
+<script src="app.js" defer></script>
+</body>
+</html>
