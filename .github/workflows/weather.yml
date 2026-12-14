@@ -29,7 +29,7 @@ jobs:
     timeout-minutes: 20
     environment:
       name: github-pages
-      url: ${{ steps.deployment.outputs.page_url }}
+      url: ${{ steps.deployment.outputs.page_url || steps.deployment_retry.outputs.page_url }}
     steps:
       - name: Код репозиторію
         uses: actions/checkout@v7
@@ -66,7 +66,8 @@ jobs:
             exit 0
           fi
           git commit -m "Оновлення стану прогнозу [skip ci]"
-          git pull --rebase --autostash
+          # якщо state встиг змінитись на GitHub — перемагає свіжіший (наш) стан
+          git pull --rebase --autostash -X theirs
           git push
 
       - name: Налаштувати Pages
@@ -82,4 +83,14 @@ jobs:
       - name: Опублікувати на GitHub Pages
         if: steps.run.outputs.deploy == 'true'
         id: deployment
+        continue-on-error: true   # іноді GitHub ще «не бачить» щойно завантажений артефакт
+        uses: actions/deploy-pages@v5
+
+      - name: Зачекати перед повтором публікації
+        if: steps.run.outputs.deploy == 'true' && steps.deployment.outcome == 'failure'
+        run: sleep 30
+
+      - name: Опублікувати на GitHub Pages (повтор)
+        if: steps.run.outputs.deploy == 'true' && steps.deployment.outcome == 'failure'
+        id: deployment_retry
         uses: actions/deploy-pages@v5
