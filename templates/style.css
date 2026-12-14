@@ -63,6 +63,38 @@ main, .foot { position: relative; z-index: 1; }
 .tabs { display: flex; gap: 6px; overflow-x: auto; padding: 8px 0; scrollbar-width: none; }
 .tabs a { flex: none; text-decoration: none; color: var(--ink); background: rgba(23,34,47,.82); border: 1px solid var(--line); padding: 5px 11px; border-radius: 999px; font-size: .88rem; text-shadow: none; }
 
+.best-line { margin: 0 0 8px; color: #dfe8f2; font-size: .95rem; }
+
+/* Простими словами */
+.depth { font-size: 1.05rem; margin: 4px 0 8px; }
+.depth b { font-size: 1.25rem; }
+.event { background: #3b1517; border: 1px solid var(--bad); border-radius: 10px; padding: 8px 10px; margin: 6px 0 10px; }
+.simple-cards { display: grid; gap: 12px; grid-template-columns: 1fr; }
+@media (min-width: 760px) { .simple-cards { grid-template-columns: repeat(3, 1fr); } }
+.scard { position: relative; background: var(--surface); border: 1px solid var(--line); border-top: 4px solid var(--lbl, var(--line)); border-radius: 14px; padding: 12px 14px; }
+.scard.closed { opacity: .65; }
+.scard header { display: flex; align-items: baseline; gap: 8px; flex-wrap: wrap; }
+.scard h3 { font-size: 1.25rem; }
+.sday { color: var(--ink-2); font-size: .9rem; }
+.scard .badge { margin-left: auto; }
+.lbl-meh .badge, .mini.lbl-meh { color: #0b0b0b; }
+.powder { display: flex; align-items: center; gap: 12px; margin: 10px 0 6px; }
+.pnum { white-space: nowrap; flex: none; font-size: 3rem; font-weight: 800; line-height: 1; color: #eaf4ff; text-shadow: 0 0 18px rgba(132,185,243,.35); }
+.pnum small { font-size: 1.1rem; font-weight: 600; color: var(--ink-2); }
+.plabel { font-weight: 600; }
+.plabel small { font-weight: 400; }
+.slines { list-style: none; padding: 0; margin: 6px 0; display: grid; gap: 5px; }
+.slines li { font-size: .95rem; }
+.av-line { color: var(--ink-2); font-size: .86rem !important; }
+.av-l3, .av-l4, .av-l5 { color: #ffc9c9; }
+.advice { margin: 8px 0 2px; padding: 8px 10px; border-radius: 10px; background: var(--surface-2); font-weight: 600; }
+.week-h { margin: 18px 0 8px; }
+table.week { border-collapse: collapse; width: 100%; font-size: .9rem; white-space: nowrap; }
+.week th, .week td { padding: 7px 9px; text-align: left; border-bottom: 1px solid #1d2733; }
+.week th { color: var(--ink-2); font-weight: 600; font-size: .78rem; background: var(--surface-2); }
+.week tr.wpast { opacity: .5; }
+.mini { display: inline-block; font-size: .74rem; font-weight: 700; padding: 1px 7px; border-radius: 6px; background: var(--lbl); color: #fff; }
+
 /* Картки днів */
 .cards { display: grid; gap: 12px; grid-template-columns: 1fr; }
 @media (min-width: 640px) { .cards { grid-template-columns: repeat(2, 1fr); } }

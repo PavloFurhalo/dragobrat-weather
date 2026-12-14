@@ -244,7 +244,20 @@ def build_alerts(analysis: dict, state: dict, cfg: dict, now: datetime) -> list[
     if nc.get("daily_digest") and now.hour >= int(nc.get("digest_hour", 18)) and dkey not in sent and days:
         top3 = sorted(live, key=lambda d: (-d["overall"], d["index"]))[:3]
         v = analysis.get("verdict", {})
-        lines = ["🗓 <b>Драгобрат: дайджест на 10 днів</b>", "", esc(v.get("text", "")), "", "Топ-3 дні:"]
+        lines = ["🗓 <b>Драгобрат: дайджест на 10 днів</b>", ""]
+        pl = analysis.get("plain") or {}
+        nxt = next((c for c in pl.get("cards", []) if not c.get("closed")), None)
+        if nxt:
+            new = ", ".join(f"{x['when']} {x['cm']} см" for x in nxt["new_snow"])
+            lines += [f"<b>{esc(nxt['title'])} ({esc(nxt['day'])}):</b>",
+                      f"❄️ {esc(nxt['powder_label'])}: <b>{esc(nxt['powder_text'])} см</b>",
+                      ("🌨 Нового снігу не буде" if nxt.get("no_new_snow") else f"🌨 Нападе: {esc(new)}"),
+                      f"{nxt['sun'][0]} {esc(nxt['sun'][1])}",
+                      f"🌡 {esc(nxt['temp'])}",
+                      f"👉 {esc(nxt['advice'])}", ""]
+        if pl.get("snow_depth_cm"):
+            lines += [f"📏 Снігу на Драгобраті (ЦГМ): {pl['snow_depth_cm']} см", ""]
+        lines += [esc(v.get("text", "")), "", "Топ-3 дні:"]
         lines += [f"{i}. {_day_line(d)}" for i, d in enumerate(top3, 1)]
         for ds in cfg.get("watched_dates", []):
             if ds in by_date:

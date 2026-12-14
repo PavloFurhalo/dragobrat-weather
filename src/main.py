@@ -18,6 +18,7 @@ import requests
 from . import alerts as al
 from .analyze import analyze
 from .charts import overview_png
+from . import official as off
 from .fetch import FetchError, fetch_ensemble, fetch_forecast
 from .site import build_site
 from .telegram import Telegram
@@ -100,14 +101,18 @@ def run(args) -> int:
     try:
         if args.raw:
             blob = json.loads(Path(args.raw).read_text(encoding="utf-8"))
-            raw, ens = blob["raw"], blob.get("ens")
+            raw, ens, offi = blob["raw"], blob.get("ens"), blob.get("official")
             log.info("Дані з файлу %s", args.raw)
         else:
             raw = fetch_forecast(cfg)
             ens = fetch_ensemble(cfg)
+            offi = off.fetch(now.date())   # реальна висота снігу й офіційний лавинний рівень (ЦГМ)
             if args.save_raw:
-                Path(args.save_raw).write_text(json.dumps({"raw": raw, "ens": ens}), encoding="utf-8")
-        data = analyze(raw, ens, cfg, now)
+                Path(args.save_raw).write_text(json.dumps({"raw": raw, "ens": ens, "official": offi}), encoding="utf-8")
+        offi = off.merge_with_cache(offi, state.get("official_last"), now.date())
+        if offi and not offi.get("from_cache"):
+            state["official_last"] = offi
+        data = analyze(raw, ens, cfg, now, offi)
         data["generated_at_utc"] = _utc_iso(now, cfg)
         state["last_success"] = data["generated_at"]
     except (FetchError, requests.RequestException) as e:

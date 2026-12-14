@@ -16,7 +16,13 @@
   <div class="wrap">
     <button id="anim-toggle" type="button" class="anim-toggle" aria-pressed="true" hidden>❄️ Анімації</button>
     <p class="eyebrow">🏔 Драгобрат · {{ d.elevations.low }}–{{ d.elevations.top }} м · лижний час {{ '%02d' % d.ski_hours.start }}:00–{{ '%02d' % d.ski_hours.end }}:00</p>
+    {% set pl = d.get('plain') or {} %}
+    {% if pl.get('headline') %}
+    <h1 class="verdict">{{ pl.headline }}</h1>
+    <p class="best-line">🏆 {{ d.verdict.text }}</p>
+    {% else %}
     <h1 class="verdict">{{ d.verdict.text }}</h1>
+    {% endif %}
     <p class="meta">
       Оновлено: <b>{{ d.generated_at | dt }}</b>
       {% if d.verdict.get('confidence') %} · впевненість щодо найкращого дня: <b>{{ d.verdict.confidence }}</b>{% endif %}
@@ -27,15 +33,66 @@
     <p class="stale" id="stale-js" hidden role="alert"></p>
     <p class="now-chip" id="now-chip" hidden></p>
     <nav class="tabs">
-      <a href="#days">Дні</a><a href="#charts">Графіки</a><a href="#hourly">72 год</a><a href="#past">Минулі дні</a><a href="#safety">Безпека</a><a href="#cams">Камери</a>
+      <a href="#simple">Коротко</a><a href="#days">Дні</a><a href="#charts">Графіки</a><a href="#hourly">72 год</a><a href="#past">Минулі дні</a><a href="#safety">Безпека</a><a href="#cams">Камери</a>
     </nav>
   </div>
 </header>
 
 <main class="wrap">
 
+{% set pl = d.get('plain') or {} %}
+{% if pl.get('cards') %}
+<section id="simple">
+  <h2>Простими словами</h2>
+  {% if pl.get('snow_depth_cm') %}
+  <p class="depth">📏 Снігу на Драгобраті зараз: <b>{{ pl.snow_depth_cm }} см</b>
+    <small>— метеопост, Закарпатський ЦГМ, {{ pl.snow_depth_issued | dt }}{% if pl.official_cached %} (сайт ЦГМ зараз не відповідає, останні дані){% endif %}</small></p>
+  {% endif %}
+  {% for ev in pl.get('events', []) %}
+  <p class="event" role="alert">⚠️ <b>Офіційно:</b> {{ ev.text }} <small>(ЦГМ, {{ ev.issued | dt }})</small></p>
+  {% endfor %}
+  <div class="simple-cards">
+  {% for c in pl.cards %}
+    <article class="scard lbl-{{ c.label_key }}{% if c.closed %} closed{% endif %}">
+      <header><h3>{{ c.title }}</h3><span class="sday">{{ c.day }}</span><span class="badge">{{ c.label }}</span></header>
+      <div class="powder">
+        <span class="pnum">{{ c.powder_text }}<small> см</small></span>
+        <span class="plabel">❄️ {{ c.powder_label }}<br><small>{{ c.powder_note }}</small></span>
+      </div>
+      <ul class="slines">
+        <li>🌨 {% if c.no_new_snow %}Нового снігу не буде{% else %}Нападе: {% for x in c.new_snow %}{{ x.when }} <b>{{ x.cm }} см</b>{% if x.range %} <small>(моделі {{ x.range }})</small>{% endif %}{% if not loop.last %}, {% endif %}{% endfor %}{% endif %}</li>
+        <li>{{ c.sun[0] }} {{ c.sun[1] }}</li>
+        {% if c.fog %}<li>🌫 Хмари лежать на схилі — погано видно</li>{% endif %}
+        <li>🌡 {{ c.temp }}</li>
+        <li>{{ c.wind[0] }} {{ c.wind[1] }}</li>
+        <li class="av-line av-l{{ c.avalanche.level }}">⚠️ {{ c.avalanche.text }}</li>
+      </ul>
+      <p class="advice">👉 {{ c.advice }}</p>
+    </article>
+  {% endfor %}
+  </div>
+
+  <h3 class="week-h">Тиждень коротко</h3>
+  <div class="scroll">
+  <table class="week">
+    <thead><tr><th>День</th><th>Пухляк зранку</th><th>Нападе за добу</th><th>Сонце</th><th>Температура</th><th></th></tr></thead>
+    <tbody>
+    {% for w in pl.week %}
+      <tr class="{% if w.past %}wpast{% endif %}" data-date="{{ w.date }}">
+        <td>{{ w.day }}</td><td><b>{{ w.powder }} см</b></td><td>{{ w.new }} см</td>
+        <td>{{ w.sun_icon }} {{ w.sun }}</td><td>{{ w.temp }}</td>
+        <td><span class="mini lbl-{{ w.label_key }}">{{ w.label }}</span>{% if w.bluebird %} 💎{% endif %}</td>
+      </tr>
+    {% endfor %}
+    </tbody>
+  </table>
+  </div>
+  <p class="note">«Пухляк» — сніг, що нападав за останні 3 доби після останньої відлиги чи дощу. Кількість снігу — середнє погодних моделей; у дужках розкид, якщо моделі не згодні.</p>
+</section>
+{% endif %}
+
 <section id="days">
-  <h2>Прогноз на {{ d.days | length }} днів</h2>
+  <h2>Детальний прогноз на {{ d.days | length }} днів</h2>
   <div class="cards">
   {% for day in d.days %}
     {% set m = day.metrics %}

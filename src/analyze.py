@@ -4,7 +4,7 @@ from __future__ import annotations
 import logging
 from datetime import date, datetime, time, timedelta
 
-from . import scoring
+from . import plain, scoring
 from .fetch import HOURLY_VARS
 from .scoring import ELEVS, Hourly
 from .util import (circular_mean, day_name, fmt_date, fmt_day, fmt_temp, mean, percentile, r1, vsum,
@@ -218,7 +218,7 @@ def _round_metrics(m: dict) -> dict:
     return out
 
 
-def analyze(raw: dict, ens: dict | None, cfg: dict, now: datetime) -> dict:
+def analyze(raw: dict, ens: dict | None, cfg: dict, now: datetime, official: dict | None = None) -> dict:
     cons, per_model, fl_est = build_hourly(raw, cfg)
     model_names = cfg["forecast"]["models"]
     today = now.date()
@@ -287,6 +287,8 @@ def analyze(raw: dict, ens: dict | None, cfg: dict, now: datetime) -> dict:
         "days": days,
         "past": past,
         "past_summary": past_summary(past, cons, today, cfg),
+        "plain": plain.build(cons, per_model, days, now, cfg, official) if days else None,
+        "official": official,
         "hourly72": hourly_table(cons, now),
         "charts": chart_data(cons, per_model, raw, cfg, today, past_days, n_days),
     }
