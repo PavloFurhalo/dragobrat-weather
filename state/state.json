@@ -1,18 +1,8 @@
 {
  "episodes": {},
- "last_success": "2026-12-16T06:49",
+ "last_success": "2026-12-16T09:45",
  "official_last": {
   "avalanche": {
-   "2026-12-11": {
-    "issued": "2026-12-11T09:45",
-    "level": 2,
-    "name": "помірна"
-   },
-   "2026-12-12": {
-    "issued": "2026-12-11T09:45",
-    "level": 2,
-    "name": "помірна"
-   },
    "2026-12-13": {
     "issued": "2026-12-13T08:07",
     "level": 3,
@@ -40,45 +30,45 @@
   "source": "http://gmc.uzhgorod.ua/lavina.php"
  },
  "prev_days": {
-  "2026-12-14": {
-   "label": "Так собі",
-   "overall": 5.2
-  },
-  "2026-12-15": {
-   "label": "Норм",
-   "overall": 6.2
-  },
   "2026-12-16": {
    "label": "Не їдь",
-   "overall": 3.1
+   "overall": 3.5
   },
   "2026-12-17": {
    "label": "Так собі",
-   "overall": 4.2
+   "overall": 5.5
   },
   "2026-12-18": {
    "label": "Так собі",
-   "overall": 4.3
+   "overall": 4.7
   },
   "2026-12-19": {
    "label": "Так собі",
-   "overall": 4.6
+   "overall": 4.2
   },
   "2026-12-20": {
    "label": "Так собі",
-   "overall": 4.4
+   "overall": 5.0
   },
   "2026-12-21": {
-   "label": "Не їдь",
-   "overall": 3.2
+   "label": "Так собі",
+   "overall": 4.1
   },
   "2026-12-22": {
-   "label": "Не їдь",
-   "overall": 3.0
+   "label": "Так собі",
+   "overall": 4.8
   },
   "2026-12-23": {
    "label": "Так собі",
-   "overall": 4.7
+   "overall": 4.4
+  },
+  "2026-12-24": {
+   "label": "Не їдь",
+   "overall": 3.0
+  },
+  "2026-12-25": {
+   "label": "Не їдь",
+   "overall": 3.4
   }
  },
  "sent": {},
