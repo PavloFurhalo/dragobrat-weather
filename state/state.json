@@ -1,6 +1,6 @@
 {
  "episodes": {},
- "last_success": "2026-12-21T14:08",
+ "last_success": "2026-12-21T21:53",
  "official_last": {
   "avalanche": {},
   "events": [],
@@ -11,15 +11,15 @@
  "prev_days": {
   "2026-12-21": {
    "label": "Так собі",
-   "overall": 5.1
+   "overall": 4.9
   },
   "2026-12-22": {
    "label": "Не їдь",
-   "overall": 2.7
+   "overall": 2.6
   },
   "2026-12-23": {
    "label": "Не їдь",
-   "overall": 3.4
+   "overall": 3.6
   },
   "2026-12-24": {
    "label": "Не їдь",
@@ -27,27 +27,27 @@
   },
   "2026-12-25": {
    "label": "Так собі",
-   "overall": 4.0
+   "overall": 4.2
   },
   "2026-12-26": {
    "label": "Так собі",
-   "overall": 4.3
+   "overall": 4.6
   },
   "2026-12-27": {
-   "label": "Так собі",
-   "overall": 4.2
+   "label": "Не їдь",
+   "overall": 3.6
   },
   "2026-12-28": {
-   "label": "Не їдь",
-   "overall": 3.9
+   "label": "Так собі",
+   "overall": 4.6
   },
   "2026-12-29": {
    "label": "Так собі",
-   "overall": 4.0
+   "overall": 4.8
   },
   "2026-12-30": {
    "label": "Так собі",
-   "overall": 4.7
+   "overall": 5.2
   }
  },
  "sent": {},
