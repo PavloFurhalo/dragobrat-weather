@@ -1,6 +1,6 @@
 {
  "episodes": {},
- "last_success": "2027-01-02T00:23",
+ "last_success": "2027-01-02T13:40",
  "official_last": {
   "avalanche": {
    "2026-12-30": {
@@ -18,13 +18,9 @@
   "source": "http://gmc.uzhgorod.ua/lavina.php"
  },
  "prev_days": {
-  "2027-01-01": {
-   "label": "Так собі",
-   "overall": 4.4
-  },
   "2027-01-02": {
    "label": "Так собі",
-   "overall": 5.1
+   "overall": 4.9
   },
   "2027-01-03": {
    "label": "Так собі",
@@ -32,19 +28,19 @@
   },
   "2027-01-04": {
    "label": "Так собі",
-   "overall": 4.8
+   "overall": 5.0
   },
   "2027-01-05": {
    "label": "Так собі",
    "overall": 4.9
   },
   "2027-01-06": {
-   "label": "Не їдь",
-   "overall": 3.7
+   "label": "Так собі",
+   "overall": 4.8
   },
   "2027-01-07": {
    "label": "Не їдь",
-   "overall": 3.8
+   "overall": 3.6
   },
   "2027-01-08": {
    "label": "Так собі",
@@ -52,11 +48,15 @@
   },
   "2027-01-09": {
    "label": "Так собі",
-   "overall": 5.8
+   "overall": 5.2
   },
   "2027-01-10": {
-   "label": "Не їдь",
-   "overall": 3.0
+   "label": "Так собі",
+   "overall": 5.2
+  },
+  "2027-01-11": {
+   "label": "Так собі",
+   "overall": 5.0
   }
  },
  "sent": {},
